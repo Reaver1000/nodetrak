@@ -56,7 +56,7 @@ db.exec(`
     timestamp INTEGER NOT NULL
   );
 
-  -- Spot inventory: what someone saw lying in an area. No author, device or
+  -- Loose inventory: what someone saw lying in an area. No author, device or
   -- session column, for the same reason as logs: observations stay anonymous.
   CREATE TABLE IF NOT EXISTS inventory_items (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -67,12 +67,34 @@ db.exec(`
     location_note TEXT NOT NULL DEFAULT '',
     notes TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'present',
+    walk_id INTEGER,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_inventory_area ON inventory_items (area_id);
   CREATE INDEX IF NOT EXISTS idx_inventory_created ON inventory_items (created_at);
+
+  -- Walk-round requests: a manager asks for an area to be checked when it is
+  -- quiet; staff can start, add loose items, and finish the walk later.
+  CREATE TABLE IF NOT EXISTS inventory_walks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    factory_id TEXT NOT NULL,
+    area_id TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'requested',
+    created_at INTEGER NOT NULL,
+    started_at INTEGER,
+    completed_at INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS idx_inventory_walks_status ON inventory_walks (status, created_at);
 `);
+
+// Migration: add walk_id to inventory_items on databases created before
+// walk-round requests existed.
+const inventoryColumns = db.prepare("PRAGMA table_info(inventory_items)").all() as { name: string }[];
+if (!inventoryColumns.some(c => c.name === 'walk_id')) {
+  db.exec("ALTER TABLE inventory_items ADD COLUMN walk_id INTEGER");
+}
 
 // Migration: add retired column to machines if it doesn't exist yet (SQLite 3.37+)
 const machineColumns = db.prepare("PRAGMA table_info(machines)").all() as { name: string }[];

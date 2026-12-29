@@ -7,6 +7,7 @@ export interface InventoryInput {
   quantity?: unknown;
   locationNote?: unknown;
   notes?: unknown;
+  note?: unknown;
 }
 
 export interface CleanInventoryInput {
@@ -60,4 +61,33 @@ export function cleanInventoryInput(input: InventoryInput | null | undefined): C
 
 export function isInventoryStatus(value: unknown): value is InventoryStatus {
   return value === 'present' || value === 'gone';
+}
+
+export interface CleanWalkRequest {
+  factoryId: string;
+  areaId: string;
+  note: string;
+}
+
+export type CleanWalkResult =
+  | { ok: true; value: CleanWalkRequest }
+  | { ok: false; error: string };
+
+/**
+ * Validate a manager's request for a staff walk-round in one area. The note
+ * is optional and e.g. "when it is quiet" or "focus on the back of the store".
+ */
+export function cleanWalkRequest(input: InventoryInput | null | undefined): CleanWalkResult {
+  if (!input || typeof input !== 'object') {
+    return { ok: false, error: 'Invalid walk-round request.' };
+  }
+  const factoryId = cleanText(input.factoryId, 60);
+  const areaId = cleanText(input.areaId, 60);
+  if (!factoryId || !areaId) {
+    return { ok: false, error: 'Choose an area for the walk-round.' };
+  }
+  return {
+    ok: true,
+    value: { factoryId, areaId, note: cleanText(input.note ?? input.notes, 240) },
+  };
 }

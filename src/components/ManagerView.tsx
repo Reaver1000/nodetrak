@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import {
   LayoutDashboard, TrendingUp, AlertTriangle, QrCode, ChevronDown, ChevronRight,
-  Cpu, Plus, Trash2, Edit2, Check, CheckCheck, Timer, PowerOff, Power, Users, X,
+  Cpu, Plus, Trash2, Edit2, Check, CheckCheck, Timer, PowerOff, Power, Users, X, Boxes, Footprints,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Factory, Area, Machine, MachinePart, levelLabel, TermLevel } from '../constants';
@@ -18,7 +18,31 @@ function formatDuration(ms: number): string {
   return `${(ms / 3_600_000).toFixed(1)}h`;
 }
 
-export default function ManagerView() {
+interface InventoryItemSummary {
+  id: number;
+  factoryId: string;
+  areaId: string;
+  itemName: string;
+  quantity: string;
+  status: string;
+  walkId: number | null;
+  createdAt: number;
+}
+
+interface InventoryWalkSummary {
+  id: number;
+  factoryId: string;
+  areaId: string;
+  note: string;
+  status: 'requested' | 'in_progress' | 'done';
+  createdAt: number;
+  startedAt: number | null;
+  completedAt: number | null;
+  itemCount: number;
+  lastItemAt: number | null;
+}
+
+export default function ManagerView({ onOpenInventory }: { onOpenInventory?: () => void } = {}) {
   const [logs, setLogs] = useState<Log[]>([]);
   const [factoryStructure, setFactoryStructure] = useState<Factory[]>([]);
   const [loading, setLoading] = useState(true);
@@ -27,24 +51,42 @@ export default function ManagerView() {
   const [isEditing, setIsEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [qrMachine, setQrMachine] = useState<{ machine: Machine; url: string; label: string } | null>(null);
+  const [invItems, setInvItems] = useState<InventoryItemSummary[]>([]);
+  const [invWalks, setInvWalks] = useState<InventoryWalkSummary[]>([]);
+  const [invUpdatedAt, setInvUpdatedAt] = useState<number>(Date.now());
   const qrSvgRef = useRef<HTMLDivElement>(null);
 
   const fetchData = async () => {
     try {
-      const [logsRes, factoryRes] = await Promise.all([
+      const [logsRes, factoryRes, invRes, walksRes] = await Promise.all([
         fetch('/api/logs'),
-        fetch('/api/factory')
+        fetch('/api/factory'),
+        fetch('/api/inventory'),
+        fetch('/api/inventory/walks'),
       ]);
       const logsData = await logsRes.json();
       const factoryData = await factoryRes.json();
       setLogs(logsData);
       setFactoryStructure(factoryData);
+      if (invRes.ok) setInvItems(await invRes.json());
+      if (walksRes.ok) setInvWalks(await walksRes.json());
+      setInvUpdatedAt(Date.now());
     } catch (err) {
       console.error('Failed to fetch data:', err);
     } finally {
       setLoading(false);
     }
   };
+
+  const inventoryAreaLabel = (factoryId: string, areaId: string) => {
+    const factory = factoryStructure.find((f) => f.id === factoryId);
+    const area = factory?.areas.find((a) => a.id === areaId);
+    if (!factory || !area) return 'Unknown area';
+    return `${factory.name} / ${area.name}`;
+  };
+
+  const shortTime = (ts: number) =>
+    new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(new Date(ts));
 
   useEffect(() => {
     fetchData();
@@ -682,6 +724,94 @@ export default function ManagerView() {
               </div>
             </div>
           </div>
+
+          {/* Loose inventory summary, refreshed by the 5s fetchData poll */}
+          <section className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 space-y-5">
+            <div className="flex items-start justify-between gap-3 flex-wrap">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                  <Boxes className="w-5 h-5 text-blue-600" />
+                  Loose inventory
+                </h2>
+                <p className="text-sm text-slate-500">
+                  Walk-round requests and what staff have seen lying around. Not live stock levels.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-green-700 bg-green-50 border border-green-100 rounded-full px-2.5 py-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" aria-hidden="true"></span>
+                  Live, {shortTime(invUpdatedAt)}
+                </span>
+                {onOpenInventory && (
+                  <button
+                    onClick={onOpenInventory}
+                    className="text-xs font-bold text-blue-600 hover:text-blue-700 border border-blue-200 bg-blue-50 rounded-full px-3 py-1.5 transition-colors"
+                  >
+                    Open inventory
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1.5">
+                  <Footprints className="w-3.5 h-3.5" /> Walk-rounds
+                </h3>
+                {invWalks.length === 0 ? (
+                  <p className="text-sm text-slate-500">No walk-rounds requested yet.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {invWalks.slice(0, 4).map((walk) => (
+                      <div key={walk.id} className="rounded-xl border border-slate-100 bg-slate-50/60 p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-bold text-slate-900 truncate">
+                            {inventoryAreaLabel(walk.factoryId, walk.areaId)}
+                          </span>
+                          <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                            walk.status === 'in_progress'
+                              ? 'bg-blue-50 text-blue-800 border-blue-100'
+                              : walk.status === 'requested'
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : 'bg-green-50 text-green-700 border-green-100'
+                          }`}>
+                            {walk.status === 'in_progress' ? 'In progress' : walk.status === 'requested' ? 'Requested' : 'Done'}
+                          </span>
+                        </div>
+                        <div className="text-xs text-slate-500 mt-1">
+                          {walk.itemCount} {walk.itemCount === 1 ? 'item' : 'items'}
+                          {walk.lastItemAt ? ` · last at ${shortTime(walk.lastItemAt)}` : ''}
+                          {walk.note ? ` · “${walk.note}”` : ''}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Recently seen</h3>
+                {invItems.filter((i) => i.status === 'present').length === 0 ? (
+                  <p className="text-sm text-slate-500">No loose items recorded yet.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {invItems.filter((i) => i.status === 'present').slice(0, 4).map((item) => (
+                      <div key={item.id} className="rounded-xl border border-slate-100 bg-slate-50/60 p-3 flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-slate-900 truncate">
+                            {item.itemName}
+                            {item.quantity ? <span className="font-mono font-normal text-slate-500"> · {item.quantity}</span> : null}
+                          </div>
+                          <div className="text-xs text-slate-500 truncate">
+                            {inventoryAreaLabel(item.factoryId, item.areaId)}{item.walkId ? ' · walk-round' : ''}
+                          </div>
+                        </div>
+                        <span className="text-xs text-slate-400 whitespace-nowrap">{shortTime(item.createdAt)}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
 
           {/* Charts */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">

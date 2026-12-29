@@ -104,7 +104,7 @@ function AppContent() {
         {view === 'inventory' ? (
           <InventoryView canManage={isManager} />
         ) : isManager && view === 'dashboard' ? (
-          <ManagerView />
+          <ManagerView onOpenInventory={() => setView('inventory')} />
         ) : (
           <EmployeeView />
         )}

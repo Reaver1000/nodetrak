@@ -27,7 +27,7 @@ People stay quiet for a reason: reporting a recurring fault on your own machine 
 - Controls access with Google Sign-In, a local allow-list, role-based access and server-side sessions in HTTP-only cookies.
 - Meets WCAG 2.2 Level AA, checked with automated tooling, keyboard traversal and screen-reader testing.
 - Adapts to the workplace through setup templates. Pick an environment and NodeTrak sets the four hierarchy labels, a seeded example structure and matching issue types.
-- Includes a lightweight **Inventory** tab for spot observations. Anyone can record what they can see lying in an area (an old printer, spare ink, a few rolls of wire), with quantity, the exact spot and notes. Managers can mark items as cleared or delete them.
+- Includes a **Loose inventory** tab for walk-rounds and spot observations. A manager asks for one area to be checked when it is quiet, staff start the walk and record what they see lying there, and new items appear on the inventory list and manager dashboard within seconds. Managers can mark items as cleared or delete them.
 
 ## Workplace templates
 
@@ -47,14 +47,17 @@ NodeTrak starts from the dashboard. On a fresh workspace the analytics page poin
 
 Applying a template replaces the current hierarchy and labels. Reports already stored keep the IDs they were written with. Every label and structure can still be edited by hand in Machine Registry after choosing a template.
 
-## Inventory
+## Loose inventory and walk-rounds
 
-The **Inventory** tab is a memory aid for forgotten corners, not a stock system. When someone has a few minutes on a walk-round, they pick an area and write down what they can see lying there: a few rolls of barbed wire behind the feed store, an old printer in a storage cupboard, ink cartridges that no longer match anything. Quantity, the exact spot and a short note are optional context.
+The **Loose inventory** tab is a memory aid for forgotten corners, not a stock system. On a quiet shift a manager can ask for one area to be checked: "when it is quiet, look in the cupboard beside the tool board for the old printer and spare ink". Staff see the request on their Inventory tab, start the walk, and add what they can see lying in that area. Quantity, the exact spot and a short note are optional context.
 
-- Observations are **anonymous** like fault reports: the table has no author, device or session column.
-- The list is grouped by area, with search plus area and status filters.
-- Managers can mark an observation as **cleared away** (or put it back) and delete mistaken entries.
-- It does not sync with any real inventory system and makes no claim to be complete. It exists so that useful things people happen to see do not disappear from memory.
+- **Walk-round requests:** a manager picks one area and an optional note. The request moves through Requested, In progress and Done. Items added during a walk are linked to that walk.
+- **Almost live:** both the inventory list and the manager dashboard poll every few seconds, so new observations and walk progress appear without a reload. The UI labels this as loose inventory and never as a live stock level.
+- **Anonymous observations:** the table has no author, device or session column, same as fault reports.
+- **Manager tools:** mark an item as cleared away (or put it back), delete mistaken entries, delete a walk-round request, and export the list.
+- **Grouped list:** observations are grouped by area, with search plus area and status filters.
+- **Order-system hook:** `GET /api/inventory` returns JSON and `GET /api/inventory/export.csv` returns a flat CSV for managers with factory and area names, item name, quantity, notes, status, linked walk and ISO timestamps. A small site can feed that into an order sheet or simple reorder rule. Predictive ordering is not built in; the export and stable area IDs are the seam where an order system would connect.
+- **No stock-level claim:** nothing here syncs with an inventory or sensor system and coverage is only what someone happened to walk past. It is meant to beat a note on a clipboard, not a warehouse system.
 
 ## Screenshots
 
@@ -68,9 +71,9 @@ The screenshots show the app running against seeded demo data for the fictional 
 |---|---|
 | ![Resolution confirmation screen](docs/screenshots/mark-back-online.png) | ![Application operating offline with status indicator](docs/screenshots/offline.png) |
 
-| Inventory observations | Workplace templates |
+| Loose inventory and walk-rounds | Workplace templates |
 |---|---|
-| ![Inventory tab with spot observations grouped by area](docs/screenshots/inventory.png) | ![Workplace template picker in the machine registry](docs/screenshots/templates.png) |
+| ![Loose inventory tab with walk-round requests and observations grouped by area](docs/screenshots/inventory.png) | ![Workplace template picker in the machine registry](docs/screenshots/templates.png) |
 
 ## Quick start
 
@@ -90,12 +93,12 @@ Open Machine Registry after signing in as manager to choose a workplace template
 ## Tests
 
 ```bash
-npm test          # unit and integration (Vitest): 44 tests
+npm test          # unit and integration (Vitest): 46 tests
 npm run test:watch
 npm run test:e2e   # Playwright end-to-end specs
 ```
 
-- **23 unit tests** cover downtime pairing, open-failure detection, the workplace templates and inventory validation.
+- **25 unit tests** cover downtime pairing, open-failure detection, the workplace templates, inventory and walk-round validation.
 - **21 integration tests** exercise the real authentication middleware and the API against an in-memory SQLite database.
 - **5 Playwright specs** cover the operator flow and an offline-to-online synchronisation cycle.
 

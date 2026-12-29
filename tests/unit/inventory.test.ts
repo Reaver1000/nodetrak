@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { cleanInventoryInput, isInventoryStatus } from '../../src/lib/inventory';
+import { cleanInventoryInput, cleanWalkRequest, isInventoryStatus } from '../../src/lib/inventory';
 
 describe('inventory observations', () => {
   it('accepts an area and item name and trims optional fields', () => {
@@ -56,5 +56,20 @@ describe('inventory observations', () => {
     expect(isInventoryStatus('gone')).toBe(true);
     expect(isInventoryStatus('deleted')).toBe(false);
     expect(isInventoryStatus(undefined)).toBe(false);
+  });
+
+  it('validates a walk-round request with an optional note', () => {
+    const ok = cleanWalkRequest({ factoryId: 'F-01', areaId: 'A-100', notes: '  When it is quiet please  ' });
+    expect(ok.ok).toBe(true);
+    if (ok.ok) {
+      expect(ok.value).toEqual({ factoryId: 'F-01', areaId: 'A-100', note: 'When it is quiet please' });
+    }
+    const capped = cleanWalkRequest({ factoryId: 'F-01', areaId: 'A-100', note: 'n'.repeat(400) });
+    expect(capped.ok && capped.value.note).toHaveLength(240);
+  });
+
+  it('rejects a walk-round request without an area', () => {
+    expect(cleanWalkRequest({ factoryId: 'F-01', areaId: '', note: 'x' }).ok).toBe(false);
+    expect(cleanWalkRequest(null).ok).toBe(false);
   });
 });

@@ -8,7 +8,7 @@ import {
   requireAuth, requireManager, logUserAction, normalizeEmail,
 } from "./src/auth.js";
 import { openFailures } from "./src/lib/pairLogs.js";
-import { cleanInventoryInput, isInventoryStatus } from "./src/lib/inventory.js";
+import { cleanInventoryInput, cleanWalkRequest, isInventoryStatus } from "./src/lib/inventory.js";
 
 const syncLimiter = rateLimit({
   windowMs: 60 * 1000,
@@ -370,12 +370,13 @@ async function startServer() {
     res.json({ status: 'ok' });
   });
 
-  // --- Spot inventory endpoints ---
+  // --- Loose inventory endpoints ---
   //
-  // Inventory is a lightweight observation log: what someone saw lying in an
-  // area, not a stock system. Observations are anonymous like fault reports and
-  // any authenticated user can add or read them. Managers can mark an item as
-  // gone (cleared away) or delete an erroneous entry.
+  // Loose inventory is a lightweight observation log: what someone saw lying
+  // in an area, not a live stock system. Observations are anonymous like fault
+  // reports and any authenticated user can add or read them. Managers can ask
+  // for a walk-round of one area, mark items as cleared, and export the list
+  // for an order system.
 
   const inventoryRow = (r: any) => ({
     id: r.id,
@@ -386,13 +387,102 @@ async function startServer() {
     locationNote: r.location_note,
     notes: r.notes,
     status: r.status,
+    walkId: r.walk_id ?? null,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   });
 
+  const WALK_SELECT = `
+    SELECT w.*,
+      (SELECT COUNT(*) FROM inventory_items i WHERE i.walk_id = w.id) AS item_count,
+      (SELECT MAX(i.created_at) FROM inventory_items i WHERE i.walk_id = w.id) AS last_item_at
+    FROM inventory_walks w
+  `;
+  const mapWalk = (r: any) => ({
+    id: r.id,
+    factoryId: r.factory_id,
+    areaId: r.area_id,
+    note: r.note,
+    status: r.status,
+    createdAt: r.created_at,
+    startedAt: r.started_at,
+    completedAt: r.completed_at,
+    itemCount: r.item_count ?? 0,
+    lastItemAt: r.last_item_at ?? null,
+  });
+  const getWalk = (id: number) => {
+    const row = db.prepare(`${WALK_SELECT} WHERE w.id = ?`).get(id);
+    return row ? mapWalk(row) : null;
+  };
+
   app.get("/api/inventory", requireAuth, (_req, res) => {
     const rows = db.prepare('SELECT * FROM inventory_items ORDER BY created_at DESC, id DESC').all();
     res.json(rows.map(inventoryRow));
+  });
+
+  app.get("/api/inventory/walks", requireAuth, (_req, res) => {
+    const rows = db.prepare(`
+      ${WALK_SELECT}
+      ORDER BY CASE w.status WHEN 'in_progress' THEN 0 WHEN 'requested' THEN 1 ELSE 2 END,
+               w.created_at DESC
+      LIMIT 80
+    `).all();
+    res.json(rows.map(mapWalk));
+  });
+
+  app.post("/api/inventory/walks", requireManager, (req, res) => {
+    const parsed = cleanWalkRequest(req.body);
+    if (!parsed.ok) return res.status(400).json({ error: parsed.error });
+    const v = parsed.value;
+    const area = db.prepare('SELECT id FROM areas WHERE id = ? AND factory_id = ?').get(v.areaId, v.factoryId);
+    if (!area) return res.status(400).json({ error: 'That area does not belong to the selected site.' });
+    const now = Date.now();
+    const info = db.prepare(`
+      INSERT INTO inventory_walks (factory_id, area_id, note, status, created_at)
+      VALUES (?, ?, ?, 'requested', ?)
+    `).run(v.factoryId, v.areaId, v.note, now);
+    res.status(201).json(getWalk(Number(info.lastInsertRowid)));
+  });
+
+  app.post("/api/inventory/walks/:id/start", requireAuth, (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid walk.' });
+    const walk = getWalk(id);
+    if (!walk) return res.status(404).json({ error: 'Walk-round not found.' });
+    if (walk.status === 'done') return res.status(400).json({ error: 'This walk-round is already finished.' });
+    if (walk.status === 'requested') {
+      db.prepare("UPDATE inventory_walks SET status = 'in_progress', started_at = ? WHERE id = ?").run(Date.now(), id);
+    }
+    res.json(getWalk(id));
+  });
+
+  app.post("/api/inventory/walks/:id/complete", requireAuth, (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid walk.' });
+    const walk = getWalk(id);
+    if (!walk) return res.status(404).json({ error: 'Walk-round not found.' });
+    if (walk.status !== 'done') {
+      const now = Date.now();
+      db.prepare(`
+        UPDATE inventory_walks
+        SET status = 'done', started_at = COALESCE(started_at, ?), completed_at = ?
+        WHERE id = ?
+      `).run(now, now, id);
+    }
+    res.json(getWalk(id));
+  });
+
+  app.delete("/api/inventory/walks/:id", requireManager, (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid walk.' });
+    const walk = getWalk(id);
+    if (!walk) return res.status(404).json({ error: 'Walk-round not found.' });
+    const remove = db.transaction(() => {
+      db.prepare('UPDATE inventory_items SET walk_id = NULL WHERE walk_id = ?').run(id);
+      db.prepare('DELETE FROM inventory_walks WHERE id = ?').run(id);
+    });
+    remove();
+    res.json({ status: 'ok' });
   });
 
   app.post("/api/inventory", requireAuth, (req, res) => {
@@ -401,12 +491,30 @@ async function startServer() {
     const v = parsed.value;
     const area = db.prepare('SELECT id FROM areas WHERE id = ? AND factory_id = ?').get(v.areaId, v.factoryId);
     if (!area) return res.status(400).json({ error: 'That area does not belong to the selected site.' });
+
+    let walkId: number | null = null;
+    const rawWalkId = req.body?.walkId;
+    if (rawWalkId !== undefined && rawWalkId !== null && rawWalkId !== '') {
+      const parsedWalkId = Number(rawWalkId);
+      if (!Number.isInteger(parsedWalkId) || parsedWalkId <= 0) {
+        return res.status(400).json({ error: 'Invalid walk-round.' });
+      }
+      const walk = getWalk(parsedWalkId);
+      if (!walk || walk.factoryId !== v.factoryId || walk.areaId !== v.areaId) {
+        return res.status(400).json({ error: 'That walk-round is for a different area.' });
+      }
+      if (walk.status === 'done') {
+        return res.status(400).json({ error: 'That walk-round is already finished.' });
+      }
+      walkId = parsedWalkId;
+    }
+
     const now = Date.now();
     const info = db.prepare(`
       INSERT INTO inventory_items
-        (factory_id, area_id, item_name, quantity, location_note, notes, status, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, 'present', ?, ?)
-    `).run(v.factoryId, v.areaId, v.itemName, v.quantity, v.locationNote, v.notes, now, now);
+        (factory_id, area_id, item_name, quantity, location_note, notes, status, walk_id, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, 'present', ?, ?, ?)
+    `).run(v.factoryId, v.areaId, v.itemName, v.quantity, v.locationNote, v.notes, walkId, now, now);
     const row = db.prepare('SELECT * FROM inventory_items WHERE id = ?').get(info.lastInsertRowid);
     res.status(201).json(inventoryRow(row));
   });
@@ -429,6 +537,37 @@ async function startServer() {
     const info = db.prepare('DELETE FROM inventory_items WHERE id = ?').run(id);
     if (info.changes === 0) return res.status(404).json({ error: 'Item not found.' });
     res.json({ status: 'ok' });
+  });
+
+  // CSV export for order systems and spreadsheets. A flat, stable schema with
+  // area ids and timestamps; no claim that quantities are live stock levels.
+  app.get("/api/inventory/export.csv", requireManager, (_req, res) => {
+    const rows = db.prepare(`
+      SELECT i.id, i.factory_id, f.name AS factory_name, i.area_id, a.name AS area_name,
+             i.item_name, i.quantity, i.location_note, i.notes, i.status, i.walk_id,
+             w.status AS walk_status, i.created_at, i.updated_at
+      FROM inventory_items i
+      LEFT JOIN factories f ON f.id = i.factory_id
+      LEFT JOIN areas a ON a.id = i.area_id
+      LEFT JOIN inventory_walks w ON w.id = i.walk_id
+      ORDER BY i.created_at DESC, i.id DESC
+    `).all() as any[];
+    const esc = (value: any) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const header = [
+      'id', 'factory_id', 'factory_name', 'area_id', 'area_name', 'item_name', 'quantity',
+      'location_note', 'notes', 'status', 'walk_id', 'walk_status', 'created_at', 'updated_at',
+    ];
+    const lines = [header.join(',')];
+    for (const r of rows) {
+      lines.push([
+        r.id, r.factory_id, r.factory_name, r.area_id, r.area_name, r.item_name, r.quantity,
+        r.location_note, r.notes, r.status, r.walk_id ?? '', r.walk_status ?? '',
+        new Date(r.created_at).toISOString(), new Date(r.updated_at).toISOString(),
+      ].map(esc).join(','));
+    }
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="loose-inventory.csv"');
+    res.send(lines.join('\n') + '\n');
   });
 
   // --- Vite middleware (development) or static files (production) ---
