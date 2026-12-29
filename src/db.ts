@@ -56,27 +56,47 @@ db.exec(`
     timestamp INTEGER NOT NULL
   );
 
-  -- Loose inventory: what someone saw lying in an area. No author, device or
-  -- session column, for the same reason as logs: observations stay anonymous.
-  CREATE TABLE IF NOT EXISTS inventory_items (
+  -- Store inventory built from frequent staff counts. stock_items is the
+  -- catalogue; stock_counts is the anonymous history of what was on the shelf
+  -- when someone looked. The last_* columns are a cache of the newest count so
+  -- list filters stay fast with 10,000+ items.
+  CREATE TABLE IF NOT EXISTS stock_items (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     factory_id TEXT NOT NULL,
     area_id TEXT NOT NULL,
-    item_name TEXT NOT NULL,
-    quantity TEXT NOT NULL DEFAULT '',
-    location_note TEXT NOT NULL DEFAULT '',
+    sku TEXT NOT NULL DEFAULT '',
+    name TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT '',
+    unit TEXT NOT NULL DEFAULT '',
+    shelf TEXT NOT NULL DEFAULT '',
     notes TEXT NOT NULL DEFAULT '',
-    status TEXT NOT NULL DEFAULT 'present',
-    walk_id INTEGER,
+    reorder_level INTEGER,
+    target_level INTEGER,
+    active INTEGER NOT NULL DEFAULT 1,
+    last_quantity INTEGER,
+    last_counted_at INTEGER,
+    last_walk_id INTEGER,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   );
-  CREATE INDEX IF NOT EXISTS idx_inventory_area ON inventory_items (area_id);
-  CREATE INDEX IF NOT EXISTS idx_inventory_created ON inventory_items (created_at);
+  CREATE INDEX IF NOT EXISTS idx_stock_items_area ON stock_items (factory_id, area_id, active);
+  CREATE INDEX IF NOT EXISTS idx_stock_items_name ON stock_items (name);
+  CREATE INDEX IF NOT EXISTS idx_stock_items_sku ON stock_items (sku);
+  CREATE INDEX IF NOT EXISTS idx_stock_items_counted ON stock_items (last_counted_at);
 
-  -- Walk-round requests: a manager asks for an area to be checked when it is
-  -- quiet; staff can start, add loose items, and finish the walk later.
-  CREATE TABLE IF NOT EXISTS inventory_walks (
+  CREATE TABLE IF NOT EXISTS stock_counts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    item_id INTEGER NOT NULL,
+    quantity INTEGER NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    walk_id INTEGER,
+    counted_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_stock_counts_item ON stock_counts (item_id, counted_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_stock_counts_walk ON stock_counts (walk_id);
+  CREATE INDEX IF NOT EXISTS idx_stock_counts_at ON stock_counts (counted_at);
+
+  CREATE TABLE IF NOT EXISTS stock_walks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     factory_id TEXT NOT NULL,
     area_id TEXT NOT NULL,
@@ -86,15 +106,16 @@ db.exec(`
     started_at INTEGER,
     completed_at INTEGER
   );
-  CREATE INDEX IF NOT EXISTS idx_inventory_walks_status ON inventory_walks (status, created_at);
+  CREATE INDEX IF NOT EXISTS idx_stock_walks_status ON stock_walks (status, created_at);
 `);
 
-// Migration: add walk_id to inventory_items on databases created before
-// walk-round requests existed.
-const inventoryColumns = db.prepare("PRAGMA table_info(inventory_items)").all() as { name: string }[];
-if (!inventoryColumns.some(c => c.name === 'walk_id')) {
-  db.exec("ALTER TABLE inventory_items ADD COLUMN walk_id INTEGER");
-}
+// The first loose-inventory prototype stored free-form observations. The stock
+// model above replaces those two tables; remove the old ones on startup so a
+// local dev database does not keep dead tables around.
+db.exec(`
+  DROP TABLE IF EXISTS inventory_items;
+  DROP TABLE IF EXISTS inventory_walks;
+`);
 
 // Migration: add retired column to machines if it doesn't exist yet (SQLite 3.37+)
 const machineColumns = db.prepare("PRAGMA table_info(machines)").all() as { name: string }[];

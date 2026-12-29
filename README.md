@@ -27,11 +27,11 @@ People stay quiet for a reason: reporting a recurring fault on your own machine 
 - Controls access with Google Sign-In, a local allow-list, role-based access and server-side sessions in HTTP-only cookies.
 - Meets WCAG 2.2 Level AA, checked with automated tooling, keyboard traversal and screen-reader testing.
 - Adapts to the workplace through setup templates. Pick an environment and NodeTrak sets the four hierarchy labels, a seeded example structure and matching issue types.
-- Includes a **Loose inventory** tab for walk-rounds and spot observations. A manager asks for one area to be checked when it is quiet, staff start the walk and record what they see lying there, and new items appear on the inventory list and manager dashboard within seconds. Managers can mark items as cleared or delete them.
+- Includes a **Stock** tab for counting stock on the shelves. Load a supplier or ordering CSV of up to 10,000 items with shelf locations, let staff record counts as they walk past, and ask for a walk-round of one area when it is quiet. Counts, low-stock items and walk progress appear on the manager dashboard within seconds.
 
 ## Workplace templates
 
-NodeTrak starts from the dashboard. On a fresh workspace the analytics page points to the template picker in Machine Registry, where nine workplace templates are available:
+NodeTrak starts from the dashboard. On a fresh workspace the analytics page points to the template picker in Machine Registry, where ten workplace templates are available:
 
 | Template | Factory label | Areas | Machines | Parts | Example site |
 |---|---|---|---|---|---|
@@ -44,24 +44,25 @@ NodeTrak starts from the dashboard. On a fresh workspace the analytics page poin
 | Laboratory | Laboratory | Lab | Instrument | Module | Institut fuer Materialpruefung |
 | Construction site | Construction Site | Zone | Plant | Attachment | Baustelle Erfurt Sued |
 | Farm | Farm | Area | Equipment | Part | Oakfield Farm |
+| Small shop | Shop | Section | Shelf | Bin | Corner Store Erfurt |
 
 Applying a template replaces the current hierarchy and labels. Reports already stored keep the IDs they were written with. Every label and structure can still be edited by hand in Machine Registry after choosing a template.
 
-## Loose inventory and walk-rounds
+## Stock counts and walk-rounds
 
-The **Loose inventory** tab is a memory aid for forgotten corners, not a stock system. On a quiet shift a manager can ask for one area to be checked: "when it is quiet, look in the cupboard beside the tool board for the old printer and spare ink". Staff see the request on their Inventory tab, start the walk, and add what they can see lying in that area. Quantity, the exact spot and a short note are optional context.
+The **Inventory** tab is a stock list built from what staff physically see on the shelves. A small shop with 10,000 items can load its supplier or ordering list as CSV, then pickers, packers and shop staff record counts as they walk past. Each row shows the last observed quantity, the time someone last looked and the exact shelf, so the list is as close to real time as the walk-round makes it. It is not synced from a till or a warehouse system.
 
-- **Walk-round requests:** a manager picks one area and an optional note. The request moves through Requested, In progress and Done. Items added during a walk are linked to that walk.
-- **Almost live:** both the inventory list and the manager dashboard poll every few seconds, so new observations and walk progress appear without a reload. The UI labels this as loose inventory and never as a live stock level.
-- **Anonymous observations:** the table has no author, device or session column, same as fault reports.
-- **Manager tools:** mark an item as cleared away (or put it back), delete mistaken entries, delete a walk-round request, and export the list.
-- **Grouped list:** observations are grouped by area, with search plus area and status filters.
-- **Order-system hook:** `GET /api/inventory` returns JSON and `GET /api/inventory/export.csv` returns a flat CSV for managers with factory and area names, item name, quantity, notes, status, linked walk and ISO timestamps. A small site can feed that into an order sheet or simple reorder rule. Predictive ordering is not built in; the export and stable area IDs are the seam where an order system would connect.
-- **No stock-level claim:** nothing here syncs with an inventory or sensor system and coverage is only what someone happened to walk past. It is meant to beat a note on a clipboard, not a warehouse system.
+- **Catalogue at scale:** names, SKUs, shelf locations, categories, units, reorder and target levels. Search, area, status, category and sort filters run in SQLite and the list is paginated (25 items, or 50 during a walk), so a 10,000 item catalogue stays fast in the browser. Counting is inline: type the number, press Enter, and focus moves to the next uncounted row.
+- **Near real-time view:** the stock list, the manager dashboard panel and walk-round progress poll every few seconds. New counts, low items and recently counted items appear without a reload. Every row carries its own last-count time, and the summary splits items into counted and not counted in the last 24 hours.
+- **Walk-rounds:** a manager asks for one area to be counted when it is quiet, with an optional note. The request moves through Requested, In progress and Done. Staff start or pause the walk, see the area in shelf order, can hide items already counted in that walk, and finish when done. Counts made during a walk are linked to it.
+- **Anonymous counts:** `stock_counts` has no author, device or session column, same as fault reports. Managers can edit the catalogue, set reorder and target levels, delete items and delete walk-rounds. Staff can add an item they find on the shelf, and its first count can join the open walk.
+- **Low stock and ordering:** an item needs ordering when its last count is zero or at or below its reorder level. The dashboard lists the top items with shelf, last count time and a suggested order quantity from the target level. `GET /api/stock/export.csv?status=low` exports that list.
+- **Order-system hook:** `GET /api/stock/overview`, `/api/stock/items` (filtered and paginated), `/api/stock/counts` and `/api/stock/walks` return JSON with area ids, shelf locations and ISO timestamps. `GET /api/stock/export.csv` returns a flat manager CSV with factory and area names, SKU, name, quantity, reorder and target levels, suggested order, stock status, count timestamp and linked walk. Predictive ordering is not built in; the JSON and CSV exports are the seam where an order list or ordering system connects.
+- **Honest freshness:** nothing syncs with a till, ERP or sensor. A quantity is one person's count at a point in time, and the UI shows when that was on every row.
 
 ## Screenshots
 
-The screenshots show the app running against seeded demo data for the fictional Meridian Precision Works workshop.
+The screenshots show the app running against seeded demo data for the fictional Corner Store Erfurt shop, including a 10,000 item stock catalogue and a walk-round in progress.
 
 | Manager dashboard | Report a fault |
 |---|---|
@@ -71,9 +72,9 @@ The screenshots show the app running against seeded demo data for the fictional 
 |---|---|
 | ![Resolution confirmation screen](docs/screenshots/mark-back-online.png) | ![Application operating offline with status indicator](docs/screenshots/offline.png) |
 
-| Loose inventory and walk-rounds | Workplace templates |
+| Stock counts and walk-rounds | Workplace templates |
 |---|---|
-| ![Loose inventory tab with walk-round requests and observations grouped by area](docs/screenshots/inventory.png) | ![Workplace template picker in the machine registry](docs/screenshots/templates.png) |
+| ![Stock tab with a 10,000 item catalogue, walk-round requests and inline counts in shelf order](docs/screenshots/inventory.png) | ![Workplace template picker in the machine registry with ten environments including Small shop](docs/screenshots/templates.png) |
 
 ## Quick start
 
@@ -98,7 +99,7 @@ npm run test:watch
 npm run test:e2e   # Playwright end-to-end specs
 ```
 
-- **25 unit tests** cover downtime pairing, open-failure detection, the workplace templates, inventory and walk-round validation.
+- **25 unit tests** cover downtime pairing, open-failure detection, the workplace templates, stock item and count validation, walk-round validation and CSV parsing.
 - **21 integration tests** exercise the real authentication middleware and the API against an in-memory SQLite database.
 - **5 Playwright specs** cover the operator flow and an offline-to-online synchronisation cycle.
 

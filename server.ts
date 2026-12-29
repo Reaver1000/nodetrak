@@ -8,7 +8,7 @@ import {
   requireAuth, requireManager, logUserAction, normalizeEmail,
 } from "./src/auth.js";
 import { openFailures } from "./src/lib/pairLogs.js";
-import { cleanInventoryInput, cleanWalkRequest, isInventoryStatus } from "./src/lib/inventory.js";
+import { cleanStockItemInput, cleanCountInput, cleanWalkRequest, cleanText, parseCsv } from "./src/lib/inventory.js";
 
 const syncLimiter = rateLimit({
   windowMs: 60 * 1000,
@@ -65,7 +65,8 @@ async function startServer() {
   // cookie is set correctly in production.
   app.set('trust proxy', 1);
 
-  app.use(express.json());
+  // 6mb allows a 10,000-row stock list to be imported as CSV inside JSON.
+  app.use(express.json({ limit: '6mb' }));
   app.use(cookieParser());
 
   // --- Auth endpoints ---
@@ -370,33 +371,46 @@ async function startServer() {
     res.json({ status: 'ok' });
   });
 
-  // --- Loose inventory endpoints ---
+  // --- Stock endpoints ---
   //
-  // Loose inventory is a lightweight observation log: what someone saw lying
-  // in an area, not a live stock system. Observations are anonymous like fault
-  // reports and any authenticated user can add or read them. Managers can ask
-  // for a walk-round of one area, mark items as cleared, and export the list
-  // for an order system.
+  // Stock is a catalogue of items plus an append-only log of anonymous counts.
+  // Pickers, packers and shop staff count what is physically on the shelf, so
+  // every row shows the last observed quantity and when someone last looked.
+  // Counts carry no author, device or session column, same as fault reports.
 
-  const inventoryRow = (r: any) => ({
+  const STALE_HOURS = 24;
+  const staleCutoff = () => Date.now() - STALE_HOURS * 60 * 60 * 1000;
+
+  const stockItemRow = (r: any) => ({
     id: r.id,
     factoryId: r.factory_id,
     areaId: r.area_id,
-    itemName: r.item_name,
-    quantity: r.quantity,
-    locationNote: r.location_note,
+    sku: r.sku,
+    name: r.name,
+    category: r.category,
+    unit: r.unit,
+    shelf: r.shelf,
     notes: r.notes,
-    status: r.status,
-    walkId: r.walk_id ?? null,
+    reorderLevel: r.reorder_level,
+    targetLevel: r.target_level,
+    active: r.active === 1,
+    lastQuantity: r.last_quantity,
+    lastCountedAt: r.last_counted_at,
+    lastWalkId: r.last_walk_id,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
+    ...(r.walk_quantity !== undefined ? { walkQuantity: r.walk_quantity } : {}),
   });
 
   const WALK_SELECT = `
     SELECT w.*,
-      (SELECT COUNT(*) FROM inventory_items i WHERE i.walk_id = w.id) AS item_count,
-      (SELECT MAX(i.created_at) FROM inventory_items i WHERE i.walk_id = w.id) AS last_item_at
-    FROM inventory_walks w
+      (SELECT COUNT(*) FROM stock_items s
+        WHERE s.factory_id = w.factory_id AND s.area_id = w.area_id AND s.active = 1) AS total_items,
+      (SELECT COUNT(DISTINCT c.item_id) FROM stock_counts c
+        JOIN stock_items s ON s.id = c.item_id
+        WHERE c.walk_id = w.id AND s.active = 1) AS counted_items,
+      (SELECT MAX(c.counted_at) FROM stock_counts c WHERE c.walk_id = w.id) AS last_count_at
+    FROM stock_walks w
   `;
   const mapWalk = (r: any) => ({
     id: r.id,
@@ -407,87 +421,184 @@ async function startServer() {
     createdAt: r.created_at,
     startedAt: r.started_at,
     completedAt: r.completed_at,
-    itemCount: r.item_count ?? 0,
-    lastItemAt: r.last_item_at ?? null,
+    totalItems: r.total_items ?? 0,
+    countedItems: r.counted_items ?? 0,
+    lastCountAt: r.last_count_at ?? null,
   });
   const getWalk = (id: number) => {
     const row = db.prepare(`${WALK_SELECT} WHERE w.id = ?`).get(id);
     return row ? mapWalk(row) : null;
   };
 
-  app.get("/api/inventory", requireAuth, (_req, res) => {
-    const rows = db.prepare('SELECT * FROM inventory_items ORDER BY created_at DESC, id DESC').all();
-    res.json(rows.map(inventoryRow));
-  });
-
-  app.get("/api/inventory/walks", requireAuth, (_req, res) => {
-    const rows = db.prepare(`
+  const getStockSummary = () => {
+    const now = Date.now();
+    const stale = now - STALE_HOURS * 60 * 60 * 1000;
+    const row = db.prepare(`
+      SELECT
+        COUNT(*) AS items,
+        COALESCE(SUM(CASE WHEN last_quantity = 0 THEN 1 ELSE 0 END), 0) AS out,
+        COALESCE(SUM(CASE WHEN last_quantity IS NOT NULL AND
+          (last_quantity = 0 OR (reorder_level IS NOT NULL AND last_quantity <= reorder_level))
+          THEN 1 ELSE 0 END), 0) AS low,
+        COALESCE(SUM(CASE WHEN last_counted_at IS NULL THEN 1 ELSE 0 END), 0) AS never_counted,
+        COALESCE(SUM(CASE WHEN last_counted_at IS NOT NULL AND last_counted_at < ? THEN 1 ELSE 0 END), 0) AS stale,
+        COALESCE(SUM(CASE WHEN last_counted_at IS NOT NULL AND last_counted_at >= ? THEN 1 ELSE 0 END), 0) AS counted_recent,
+        MAX(last_counted_at) AS last_count_at
+      FROM stock_items WHERE active = 1
+    `).get(stale, stale) as any;
+    const openWalks = db.prepare(
+      "SELECT COUNT(*) AS n FROM stock_walks WHERE status IN ('requested', 'in_progress')"
+    ).get() as any;
+    const categories = db.prepare(
+      "SELECT DISTINCT category FROM stock_items WHERE active = 1 AND category <> '' ORDER BY category COLLATE NOCASE"
+    ).all() as any[];
+    const walks = db.prepare(`
       ${WALK_SELECT}
       ORDER BY CASE w.status WHEN 'in_progress' THEN 0 WHEN 'requested' THEN 1 ELSE 2 END,
-               w.created_at DESC
-      LIMIT 80
-    `).all();
-    res.json(rows.map(mapWalk));
-  });
-
-  app.post("/api/inventory/walks", requireManager, (req, res) => {
-    const parsed = cleanWalkRequest(req.body);
-    if (!parsed.ok) return res.status(400).json({ error: parsed.error });
-    const v = parsed.value;
-    const area = db.prepare('SELECT id FROM areas WHERE id = ? AND factory_id = ?').get(v.areaId, v.factoryId);
-    if (!area) return res.status(400).json({ error: 'That area does not belong to the selected site.' });
-    const now = Date.now();
-    const info = db.prepare(`
-      INSERT INTO inventory_walks (factory_id, area_id, note, status, created_at)
-      VALUES (?, ?, ?, 'requested', ?)
-    `).run(v.factoryId, v.areaId, v.note, now);
-    res.status(201).json(getWalk(Number(info.lastInsertRowid)));
-  });
-
-  app.post("/api/inventory/walks/:id/start", requireAuth, (req, res) => {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid walk.' });
-    const walk = getWalk(id);
-    if (!walk) return res.status(404).json({ error: 'Walk-round not found.' });
-    if (walk.status === 'done') return res.status(400).json({ error: 'This walk-round is already finished.' });
-    if (walk.status === 'requested') {
-      db.prepare("UPDATE inventory_walks SET status = 'in_progress', started_at = ? WHERE id = ?").run(Date.now(), id);
+               CASE WHEN w.status = 'done' THEN w.completed_at ELSE w.created_at END DESC
+      LIMIT 20
+    `).all() as any[];
+    const needsOrder = db.prepare(`
+      SELECT * FROM stock_items
+      WHERE active = 1 AND last_quantity IS NOT NULL
+        AND (last_quantity = 0 OR (reorder_level IS NOT NULL AND last_quantity <= reorder_level))
+      ORDER BY CASE WHEN last_quantity = 0 THEN 0 ELSE 1 END, last_quantity ASC, name COLLATE NOCASE
+      LIMIT 5
+    `).all() as any[];
+    const recentRaw = db.prepare(`
+      SELECT c.item_id, c.quantity, c.counted_at, c.walk_id, i.name, i.shelf, i.area_id, i.factory_id, i.unit
+      FROM stock_counts c JOIN stock_items i ON i.id = c.item_id
+      WHERE i.active = 1
+      ORDER BY c.counted_at DESC, c.id DESC LIMIT 12
+    `).all() as any[];
+    const seen = new Set<number>();
+    const recentCounts: any[] = [];
+    for (const r of recentRaw) {
+      if (seen.has(r.item_id)) continue;
+      seen.add(r.item_id);
+      recentCounts.push({
+        itemId: r.item_id,
+        name: r.name,
+        quantity: r.quantity,
+        shelf: r.shelf,
+        areaId: r.area_id,
+        factoryId: r.factory_id,
+        walkId: r.walk_id,
+        countedAt: r.counted_at,
+      });
+      if (recentCounts.length >= 5) break;
     }
-    res.json(getWalk(id));
+    return {
+      summary: {
+        items: row.items,
+        low: row.low,
+        out: row.out,
+        neverCounted: row.never_counted,
+        stale: row.stale,
+        countedRecent: row.counted_recent,
+        lastCountAt: row.last_count_at ?? null,
+        staleHours: STALE_HOURS,
+        categories: categories.map((c) => c.category),
+        openWalks: openWalks.n,
+      },
+      walks: walks.map(mapWalk),
+      needsOrder: needsOrder.map((r) => stockItemRow(r)),
+      recentCounts,
+    };
+  };
+
+  // One poll-friendly payload for the manager dashboard and the inventory tab.
+  // Everything is computed in SQL so even a 10,000 item catalogue stays tiny.
+  app.get("/api/stock/overview", requireAuth, (_req, res) => {
+    res.json(getStockSummary());
   });
 
-  app.post("/api/inventory/walks/:id/complete", requireAuth, (req, res) => {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid walk.' });
-    const walk = getWalk(id);
-    if (!walk) return res.status(404).json({ error: 'Walk-round not found.' });
-    if (walk.status !== 'done') {
-      const now = Date.now();
-      db.prepare(`
-        UPDATE inventory_walks
-        SET status = 'done', started_at = COALESCE(started_at, ?), completed_at = ?
-        WHERE id = ?
-      `).run(now, now, id);
+  // Paginated, filtered list. The browser never receives the whole catalogue.
+  // q searches name, SKU, shelf and category. areaId / status / category narrow
+  // it, walkId adds the latest count made during that walk, and
+  // notCountedInWalk=1 hides items already counted in the walk.
+  app.get("/api/stock/items", requireAuth, (req, res) => {
+    const q = String(req.query.q ?? '').trim().slice(0, 120);
+    const areaId = String(req.query.areaId ?? '').trim();
+    const status = String(req.query.status ?? 'all');
+    const category = String(req.query.category ?? '').trim();
+    const sort = String(req.query.sort ?? 'shelf');
+    const walkIdRaw = Number(req.query.walkId);
+    const walkId = Number.isInteger(walkIdRaw) && walkIdRaw > 0 ? walkIdRaw : null;
+    const limitRaw = Number(req.query.limit);
+    const limit = Number.isInteger(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 200) : 25;
+    const pageRaw = Number(req.query.page);
+    const page = Number.isInteger(pageRaw) && pageRaw > 0 ? pageRaw : 1;
+
+    const where: string[] = ['s.active = 1'];
+    const params: any[] = [];
+    if (areaId) {
+      where.push('s.area_id = ?');
+      params.push(areaId);
     }
-    res.json(getWalk(id));
-  });
-
-  app.delete("/api/inventory/walks/:id", requireManager, (req, res) => {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid walk.' });
-    const walk = getWalk(id);
-    if (!walk) return res.status(404).json({ error: 'Walk-round not found.' });
-    const remove = db.transaction(() => {
-      db.prepare('UPDATE inventory_items SET walk_id = NULL WHERE walk_id = ?').run(id);
-      db.prepare('DELETE FROM inventory_walks WHERE id = ?').run(id);
+    if (category) {
+      where.push('s.category = ?');
+      params.push(category);
+    }
+    if (q) {
+      const like = `%${q.replace(/[\\%_]/g, (m) => '\\' + m)}%`;
+      where.push("(s.name LIKE ? ESCAPE '\\' OR s.sku LIKE ? ESCAPE '\\' OR s.shelf LIKE ? ESCAPE '\\' OR s.category LIKE ? ESCAPE '\\')");
+      params.push(like, like, like, like);
+    }
+    const stale = staleCutoff();
+    if (status === 'low') {
+      where.push('s.last_quantity IS NOT NULL AND (s.last_quantity = 0 OR (s.reorder_level IS NOT NULL AND s.last_quantity <= s.reorder_level))');
+    } else if (status === 'out') {
+      where.push('s.last_quantity = 0');
+    } else if (status === 'uncounted') {
+      where.push('s.last_counted_at IS NULL');
+    } else if (status === 'stale') {
+      where.push('s.last_counted_at IS NOT NULL AND s.last_counted_at < ?');
+      params.push(stale);
+    } else if (status === 'counted') {
+      where.push('s.last_counted_at IS NOT NULL AND s.last_counted_at >= ?');
+      params.push(stale);
+    }
+    let selectExtra = '';
+    const selectParams: any[] = [];
+    if (walkId) {
+      selectExtra = ', (SELECT c.quantity FROM stock_counts c WHERE c.item_id = s.id AND c.walk_id = ? ORDER BY c.counted_at DESC, c.id DESC LIMIT 1) AS walk_quantity';
+      selectParams.push(walkId);
+      if (String(req.query.notCountedInWalk ?? '') === '1') {
+        where.push('NOT EXISTS (SELECT 1 FROM stock_counts c WHERE c.item_id = s.id AND c.walk_id = ?)');
+        params.push(walkId);
+      }
+    }
+    const orderBy = sort === 'name'
+      ? 's.name COLLATE NOCASE, s.shelf COLLATE NOCASE'
+      : sort === 'recent'
+        ? 's.last_counted_at IS NULL, s.last_counted_at DESC, s.name COLLATE NOCASE'
+        : sort === 'stale'
+          ? 's.last_counted_at IS NULL, s.last_counted_at ASC, s.name COLLATE NOCASE'
+          : sort === 'qty'
+            ? 's.last_quantity IS NULL, s.last_quantity ASC, s.name COLLATE NOCASE'
+            : 's.area_id, s.shelf COLLATE NOCASE, s.name COLLATE NOCASE';
+    const whereSql = where.join(' AND ');
+    const totalRow = db.prepare(`SELECT COUNT(*) AS n FROM stock_items s WHERE ${whereSql}`)
+      .get(...params) as any;
+    const rows = db.prepare(`
+      SELECT s.*${selectExtra} FROM stock_items s
+      WHERE ${whereSql}
+      ORDER BY ${orderBy}
+      LIMIT ? OFFSET ?
+    `).all(...selectParams, ...params, limit, (page - 1) * limit) as any[];
+    res.json({
+      items: rows.map(stockItemRow),
+      total: totalRow.n,
+      page,
+      limit,
+      hasMore: page * limit < totalRow.n,
     });
-    remove();
-    res.json({ status: 'ok' });
   });
 
-  app.post("/api/inventory", requireAuth, (req, res) => {
-    const parsed = cleanInventoryInput(req.body);
-    if (!parsed.ok) return res.status(400).json({ error: parsed.error });
+  app.post("/api/stock/items", requireAuth, (req, res) => {
+    const parsed = cleanStockItemInput(req.body);
+    if (!parsed.ok) return res.status(400).json({ error: 'error' in parsed ? parsed.error : 'Invalid input.' });
     const v = parsed.value;
     const area = db.prepare('SELECT id FROM areas WHERE id = ? AND factory_id = ?').get(v.areaId, v.factoryId);
     if (!area) return res.status(400).json({ error: 'That area does not belong to the selected site.' });
@@ -506,67 +617,475 @@ async function startServer() {
       if (walk.status === 'done') {
         return res.status(400).json({ error: 'That walk-round is already finished.' });
       }
+      if (walk.status === 'requested') {
+        db.prepare("UPDATE stock_walks SET status = 'in_progress', started_at = ? WHERE id = ? AND status = 'requested'")
+          .run(Date.now(), parsedWalkId);
+      }
       walkId = parsedWalkId;
     }
 
     const now = Date.now();
-    const info = db.prepare(`
-      INSERT INTO inventory_items
-        (factory_id, area_id, item_name, quantity, location_note, notes, status, walk_id, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, 'present', ?, ?, ?)
-    `).run(v.factoryId, v.areaId, v.itemName, v.quantity, v.locationNote, v.notes, walkId, now, now);
-    const row = db.prepare('SELECT * FROM inventory_items WHERE id = ?').get(info.lastInsertRowid);
-    res.status(201).json(inventoryRow(row));
+    let itemId = 0;
+    const create = db.transaction(() => {
+      const info = db.prepare(`
+        INSERT INTO stock_items
+          (factory_id, area_id, sku, name, category, unit, shelf, notes,
+           reorder_level, target_level, active, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+      `).run(v.factoryId, v.areaId, v.sku, v.name, v.category, v.unit, v.shelf, v.notes, v.reorderLevel, v.targetLevel, now, now);
+      itemId = Number(info.lastInsertRowid);
+      if (v.initialQuantity !== null) {
+        db.prepare('INSERT INTO stock_counts (item_id, quantity, note, walk_id, counted_at) VALUES (?, ?, ?, ?, ?)')
+          .run(itemId, v.initialQuantity, 'Initial count', walkId, now);
+        db.prepare('UPDATE stock_items SET last_quantity = ?, last_counted_at = ?, last_walk_id = ?, updated_at = ? WHERE id = ?')
+          .run(v.initialQuantity, now, walkId, now, itemId);
+      }
+    });
+    create();
+    res.status(201).json(stockItemRow(db.prepare('SELECT * FROM stock_items WHERE id = ?').get(itemId)));
   });
 
-  app.patch("/api/inventory/:id", requireManager, (req, res) => {
+  app.patch("/api/stock/items/:id", requireManager, (req, res) => {
     const id = Number(req.params.id);
-    const status = req.body?.status;
-    if (!Number.isInteger(id) || !isInventoryStatus(status)) {
-      return res.status(400).json({ error: 'Invalid status.' });
-    }
-    const info = db.prepare('UPDATE inventory_items SET status = ?, updated_at = ? WHERE id = ?')
-      .run(status, Date.now(), id);
-    if (info.changes === 0) return res.status(404).json({ error: 'Item not found.' });
-    res.json(inventoryRow(db.prepare('SELECT * FROM inventory_items WHERE id = ?').get(id)));
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Invalid item.' });
+    const existing = db.prepare('SELECT * FROM stock_items WHERE id = ?').get(id) as any;
+    if (!existing) return res.status(404).json({ error: 'Item not found.' });
+    const body = req.body || {};
+    const parsed = cleanStockItemInput({
+      factoryId: body.factoryId ?? existing.factory_id,
+      areaId: body.areaId ?? existing.area_id,
+      name: body.name ?? existing.name,
+      sku: body.sku ?? existing.sku,
+      category: body.category ?? existing.category,
+      unit: body.unit ?? existing.unit,
+      shelf: body.shelf ?? existing.shelf,
+      notes: body.notes ?? existing.notes,
+      reorderLevel: body.reorderLevel !== undefined ? body.reorderLevel : existing.reorder_level,
+      targetLevel: body.targetLevel !== undefined ? body.targetLevel : existing.target_level,
+    });
+    if (!parsed.ok) return res.status(400).json({ error: 'error' in parsed ? parsed.error : 'Invalid input.' });
+    const v = parsed.value;
+    const area = db.prepare('SELECT id FROM areas WHERE id = ? AND factory_id = ?').get(v.areaId, v.factoryId);
+    if (!area) return res.status(400).json({ error: 'That area does not belong to the selected site.' });
+    const active = body.active === undefined ? existing.active : (body.active ? 1 : 0);
+    db.prepare(`
+      UPDATE stock_items
+      SET factory_id = ?, area_id = ?, sku = ?, name = ?, category = ?, unit = ?, shelf = ?, notes = ?,
+          reorder_level = ?, target_level = ?, active = ?, updated_at = ?
+      WHERE id = ?
+    `).run(v.factoryId, v.areaId, v.sku, v.name, v.category, v.unit, v.shelf, v.notes, v.reorderLevel, v.targetLevel, active, Date.now(), id);
+    res.json(stockItemRow(db.prepare('SELECT * FROM stock_items WHERE id = ?').get(id)));
   });
 
-  app.delete("/api/inventory/:id", requireManager, (req, res) => {
+  app.delete("/api/stock/items/:id", requireManager, (req, res) => {
     const id = Number(req.params.id);
-    if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid item.' });
-    const info = db.prepare('DELETE FROM inventory_items WHERE id = ?').run(id);
-    if (info.changes === 0) return res.status(404).json({ error: 'Item not found.' });
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Invalid item.' });
+    const existing = db.prepare('SELECT id FROM stock_items WHERE id = ?').get(id);
+    if (!existing) return res.status(404).json({ error: 'Item not found.' });
+    const remove = db.transaction(() => {
+      db.prepare('DELETE FROM stock_counts WHERE item_id = ?').run(id);
+      db.prepare('DELETE FROM stock_items WHERE id = ?').run(id);
+    });
+    remove();
     res.json({ status: 'ok' });
   });
 
-  // CSV export for order systems and spreadsheets. A flat, stable schema with
-  // area ids and timestamps; no claim that quantities are live stock levels.
-  app.get("/api/inventory/export.csv", requireManager, (_req, res) => {
+  // Record what is physically on the shelf. Anonymous: the table has no author,
+  // device or session column. If a walk is supplied the count is linked to it
+  // and a requested walk flips to in progress.
+  app.post("/api/stock/counts", requireAuth, (req, res) => {
+    const parsed = cleanCountInput(req.body);
+    if (!parsed.ok) return res.status(400).json({ error: 'error' in parsed ? parsed.error : 'Invalid input.' });
+    const v = parsed.value;
+    const item = db.prepare('SELECT * FROM stock_items WHERE id = ? AND active = 1').get(v.itemId) as any;
+    if (!item) return res.status(404).json({ error: 'Item not found.' });
+
+    if (v.walkId) {
+      const walk = getWalk(v.walkId);
+      if (!walk || walk.factoryId !== item.factory_id || walk.areaId !== item.area_id) {
+        return res.status(400).json({ error: 'That walk-round is for a different area.' });
+      }
+      if (walk.status === 'done') {
+        return res.status(400).json({ error: 'That walk-round is already finished.' });
+      }
+      if (walk.status === 'requested') {
+        db.prepare("UPDATE stock_walks SET status = 'in_progress', started_at = ? WHERE id = ? AND status = 'requested'")
+          .run(Date.now(), v.walkId);
+      }
+    }
+
+    const now = Date.now();
+    const save = db.transaction(() => {
+      db.prepare('INSERT INTO stock_counts (item_id, quantity, note, walk_id, counted_at) VALUES (?, ?, ?, ?, ?)')
+        .run(v.itemId, v.quantity, v.note, v.walkId, now);
+      db.prepare(`
+        UPDATE stock_items
+        SET last_quantity = ?, last_counted_at = ?, last_walk_id = ?, updated_at = ?
+        WHERE id = ?
+      `).run(v.quantity, now, v.walkId, now, v.itemId);
+    });
+    save();
+    const row = db.prepare('SELECT * FROM stock_items WHERE id = ?').get(v.itemId);
+    res.status(201).json({
+      item: stockItemRow(row),
+      walk: v.walkId ? getWalk(v.walkId) : null,
+    });
+  });
+
+  // --- Walk-rounds: a manager asks for one area to be counted when it is quiet ---
+
+  app.get("/api/stock/walks", requireAuth, (_req, res) => {
     const rows = db.prepare(`
-      SELECT i.id, i.factory_id, f.name AS factory_name, i.area_id, a.name AS area_name,
-             i.item_name, i.quantity, i.location_note, i.notes, i.status, i.walk_id,
-             w.status AS walk_status, i.created_at, i.updated_at
-      FROM inventory_items i
-      LEFT JOIN factories f ON f.id = i.factory_id
-      LEFT JOIN areas a ON a.id = i.area_id
-      LEFT JOIN inventory_walks w ON w.id = i.walk_id
-      ORDER BY i.created_at DESC, i.id DESC
-    `).all() as any[];
+      ${WALK_SELECT}
+      ORDER BY CASE w.status WHEN 'in_progress' THEN 0 WHEN 'requested' THEN 1 ELSE 2 END,
+               CASE WHEN w.status = 'done' THEN w.completed_at ELSE w.created_at END DESC
+      LIMIT 40
+    `).all();
+    res.json(rows.map(mapWalk));
+  });
+
+  app.post("/api/stock/walks", requireManager, (req, res) => {
+    const parsed = cleanWalkRequest(req.body);
+    if (!parsed.ok) return res.status(400).json({ error: 'error' in parsed ? parsed.error : 'Invalid input.' });
+    const v = parsed.value;
+    const area = db.prepare('SELECT id FROM areas WHERE id = ? AND factory_id = ?').get(v.areaId, v.factoryId);
+    if (!area) return res.status(400).json({ error: 'That area does not belong to the selected site.' });
+    const now = Date.now();
+    const info = db.prepare(`
+      INSERT INTO stock_walks (factory_id, area_id, note, status, created_at)
+      VALUES (?, ?, ?, 'requested', ?)
+    `).run(v.factoryId, v.areaId, v.note, now);
+    res.status(201).json(getWalk(Number(info.lastInsertRowid)));
+  });
+
+  app.post("/api/stock/walks/:id/start", requireAuth, (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid walk.' });
+    const walk = getWalk(id);
+    if (!walk) return res.status(404).json({ error: 'Walk-round not found.' });
+    if (walk.status === 'done') return res.status(400).json({ error: 'This walk-round is already finished.' });
+    if (walk.status === 'requested') {
+      db.prepare("UPDATE stock_walks SET status = 'in_progress', started_at = ? WHERE id = ?").run(Date.now(), id);
+    }
+    res.json(getWalk(id));
+  });
+
+  app.post("/api/stock/walks/:id/complete", requireAuth, (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid walk.' });
+    const walk = getWalk(id);
+    if (!walk) return res.status(404).json({ error: 'Walk-round not found.' });
+    if (walk.status !== 'done') {
+      const now = Date.now();
+      db.prepare(`
+        UPDATE stock_walks
+        SET status = 'done', started_at = COALESCE(started_at, ?), completed_at = ?
+        WHERE id = ?
+      `).run(now, now, id);
+    }
+    res.json(getWalk(id));
+  });
+
+  app.delete("/api/stock/walks/:id", requireManager, (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid walk.' });
+    const walk = getWalk(id);
+    if (!walk) return res.status(404).json({ error: 'Walk-round not found.' });
+    const remove = db.transaction(() => {
+      db.prepare('UPDATE stock_counts SET walk_id = NULL WHERE walk_id = ?').run(id);
+      db.prepare('UPDATE stock_items SET last_walk_id = NULL WHERE last_walk_id = ?').run(id);
+      db.prepare('DELETE FROM stock_walks WHERE id = ?').run(id);
+    });
+    remove();
+    res.json({ status: 'ok' });
+  });
+
+  // --- Catalogue import / export for order systems ---
+
+  const normalizeHeader = (h: string) =>
+    h.replace(/^\uFEFF/, '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+
+  // Import a supplier or ordering CSV. Matches existing rows by SKU, or by
+  // name within the same area, so re-importing an updated list does not create
+  // duplicates. Rows with a quantity column are recorded as a count at import
+  // time, with the note "CSV import", so the list shows when it was observed.
+  app.post("/api/stock/import", requireManager, (req, res) => {
+    const csv = typeof req.body?.csv === 'string' ? req.body.csv : '';
+    if (!csv.trim()) return res.status(400).json({ error: 'Paste or upload a CSV file first.' });
+    const rows = parseCsv(csv);
+    if (rows.length < 2) return res.status(400).json({ error: 'The CSV needs a header row and at least one item.' });
+    const headers = rows[0].map(normalizeHeader);
+    const headerIndex = (names: string[]) => {
+      for (const n of names) {
+        const i = headers.indexOf(n);
+        if (i >= 0) return i;
+      }
+      return -1;
+    };
+    const idx = {
+      name: headerIndex(['name', 'item', 'item_name', 'product', 'product_name', 'description', 'title']),
+      sku: headerIndex(['sku', 'code', 'item_code', 'product_code', 'barcode', 'ean']),
+      category: headerIndex(['category', 'group', 'department', 'type']),
+      unit: headerIndex(['unit', 'uom', 'measure']),
+      shelf: headerIndex(['shelf', 'location', 'location_note', 'bin', 'bay', 'shelf_location', 'position', 'place', 'aisle']),
+      area: headerIndex(['area', 'area_id', 'section', 'area_name']),
+      reorder: headerIndex(['reorder_level', 'reorder', 'reorder_point', 'min', 'minimum', 'min_level']),
+      target: headerIndex(['target_level', 'target', 'par', 'max', 'maximum', 'target_stock']),
+      quantity: headerIndex(['quantity', 'qty', 'count', 'stock', 'on_hand', 'initial_quantity', 'current_stock']),
+      notes: headerIndex(['notes', 'note', 'comment']),
+      active: headerIndex(['active', 'enabled']),
+    };
+    if (idx.name < 0) return res.status(400).json({ error: 'The CSV needs a name column (name, item or product).' });
+    const dataRows = rows.slice(1);
+    if (dataRows.length > 30000) {
+      return res.status(400).json({ error: 'That is more than 30,000 rows. Split the file and import it in parts.' });
+    }
+
+    const factoryId = cleanText(req.body?.factoryId, 60);
+    const factory = db.prepare('SELECT id FROM factories WHERE id = ?').get(factoryId);
+    if (!factory) return res.status(400).json({ error: 'Choose a site to import into.' });
+
+    const areaRows = db.prepare('SELECT id, name FROM areas WHERE factory_id = ?').all(factoryId) as any[];
+    const areaById = new Map<string, string>();
+    const areaByName = new Map<string, string>();
+    let maxAreaNum = 0;
+    for (const a of areaRows) {
+      areaById.set(a.id.toLowerCase(), a.id);
+      areaByName.set(a.name.trim().toLowerCase(), a.id);
+      const m = /^A-(\d+)$/.exec(a.id);
+      if (m) maxAreaNum = Math.max(maxAreaNum, Number(m[1]));
+    }
+    let nextAreaNum = maxAreaNum + 100;
+    const getArea = (raw: string, fallback: string | null): string | null => {
+      const key = raw.trim();
+      if (!key) return fallback;
+      const byId = areaById.get(key.toLowerCase());
+      if (byId) return byId;
+      const byName = areaByName.get(key.toLowerCase());
+      if (byName) return byName;
+      const id = `A-${nextAreaNum}`;
+      nextAreaNum += 100;
+      db.prepare('INSERT INTO areas (id, name, factory_id) VALUES (?, ?, ?)').run(id, key.slice(0, 80), factoryId);
+      areaById.set(id.toLowerCase(), id);
+      areaByName.set(key.toLowerCase(), id);
+      return id;
+    };
+    const findExisting = (sku: string, name: string, hasArea: boolean, areaId: string | null) => {
+      if (sku) {
+        const row = db.prepare('SELECT * FROM stock_items WHERE factory_id = ? AND sku = ? COLLATE NOCASE LIMIT 1')
+          .get(factoryId, sku) as any;
+        if (row) return row;
+      }
+      if (hasArea && areaId) {
+        const row = db.prepare('SELECT * FROM stock_items WHERE factory_id = ? AND area_id = ? AND name = ? COLLATE NOCASE LIMIT 1')
+          .get(factoryId, areaId, name) as any;
+        if (row) return row;
+      }
+      if (!hasArea) {
+        const row = db.prepare('SELECT * FROM stock_items WHERE factory_id = ? AND name = ? COLLATE NOCASE LIMIT 1')
+          .get(factoryId, name) as any;
+        if (row) return row;
+      }
+      return null;
+    };
+    const parseLevelCell = (raw: string): { ok: boolean; value: number | null } => {
+      if (!raw.trim()) return { ok: true, value: null };
+      const n = Number(raw.trim());
+      if (!Number.isInteger(n) || n < 0 || n > 1_000_000) return { ok: false, value: null };
+      return { ok: true, value: n };
+    };
+
+    let added = 0;
+    let updated = 0;
+    let skipped = 0;
+    const errors: { row: number; error: string }[] = [];
+    const now = Date.now();
+
+    const runImport = db.transaction(() => {
+      for (let r = 0; r < dataRows.length; r++) {
+        const cells = dataRows[r];
+        const cell = (i: number) => (i >= 0 ? (cells[i] ?? '').trim() : '');
+        const rowNumber = r + 2;
+        const name = cell(idx.name).slice(0, 160);
+        if (!name) {
+          skipped++;
+          if (errors.length < 10) errors.push({ row: rowNumber, error: 'Missing item name.' });
+          continue;
+        }
+        const sku = cell(idx.sku).slice(0, 80);
+        const rawArea = cell(idx.area);
+        const hasArea = rawArea !== '';
+        let areaId: string | null = null;
+        if (hasArea) areaId = getArea(rawArea, null);
+        const existing = findExisting(sku, name, hasArea, areaId);
+
+        const qtyCell = cell(idx.quantity);
+        let quantity: number | null = null;
+        if (qtyCell) {
+          const n = Number(qtyCell);
+          if (!Number.isInteger(n) || n < 0 || n > 1_000_000) {
+            skipped++;
+            if (errors.length < 10) errors.push({ row: rowNumber, error: 'Quantity must be a whole number of zero or more.' });
+            continue;
+          }
+          quantity = n;
+        }
+        const reorderCell = cell(idx.reorder);
+        const reorderParsed = parseLevelCell(reorderCell);
+        if (reorderCell && !reorderParsed.ok) {
+          skipped++;
+          if (errors.length < 10) errors.push({ row: rowNumber, error: 'Reorder level must be a whole number of zero or more.' });
+          continue;
+        }
+        const targetCell = cell(idx.target);
+        const targetParsed = parseLevelCell(targetCell);
+        if (targetCell && !targetParsed.ok) {
+          skipped++;
+          if (errors.length < 10) errors.push({ row: rowNumber, error: 'Target level must be a whole number of zero or more.' });
+          continue;
+        }
+
+        if (existing) {
+          const set: string[] = [];
+          const vals: any[] = [];
+          const setIf = (col: string, val: any) => { set.push(`${col} = ?`); vals.push(val); };
+          setIf('name', name);
+          if (sku) setIf('sku', sku);
+          const category = cell(idx.category);
+          if (category) setIf('category', category.slice(0, 80));
+          const unit = cell(idx.unit);
+          if (unit) setIf('unit', unit.slice(0, 40));
+          const shelf = cell(idx.shelf);
+          if (shelf) setIf('shelf', shelf.slice(0, 120));
+          const notes = cell(idx.notes);
+          if (notes) setIf('notes', notes.slice(0, 500));
+          if (hasArea && areaId) setIf('area_id', areaId);
+          if (reorderCell) setIf('reorder_level', reorderParsed.value);
+          if (targetCell) setIf('target_level', targetParsed.value);
+          const activeCell = cell(idx.active);
+          if (activeCell) {
+            const off = ['0', 'false', 'no', 'inactive', 'n'].includes(activeCell.toLowerCase());
+            setIf('active', off ? 0 : 1);
+          }
+          setIf('updated_at', now);
+          db.prepare(`UPDATE stock_items SET ${set.join(', ')} WHERE id = ?`).run(...vals, existing.id);
+          if (quantity !== null) {
+            db.prepare('INSERT INTO stock_counts (item_id, quantity, note, counted_at) VALUES (?, ?, ?, ?)')
+              .run(existing.id, quantity, 'CSV import', now);
+            db.prepare('UPDATE stock_items SET last_quantity = ?, last_counted_at = ? WHERE id = ?')
+              .run(quantity, now, existing.id);
+          }
+          updated++;
+        } else {
+          const resolvedArea = hasArea && areaId ? areaId : getArea('Unassigned', null);
+          if (!resolvedArea) {
+            skipped++;
+            continue;
+          }
+          const parsed = cleanStockItemInput({
+            factoryId,
+            areaId: resolvedArea,
+            name,
+            sku,
+            category: cell(idx.category),
+            unit: cell(idx.unit),
+            shelf: cell(idx.shelf),
+            notes: cell(idx.notes),
+            reorderLevel: reorderCell || null,
+            targetLevel: targetCell || null,
+            initialQuantity: quantity,
+          });
+          if (!parsed.ok) {
+            skipped++;
+            if (errors.length < 10) errors.push({ row: rowNumber, error: 'error' in parsed ? parsed.error : 'Invalid item.' });
+            continue;
+          }
+          const v = parsed.value;
+          const info = db.prepare(`
+            INSERT INTO stock_items
+              (factory_id, area_id, sku, name, category, unit, shelf, notes,
+               reorder_level, target_level, active, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+          `).run(v.factoryId, v.areaId, v.sku, v.name, v.category, v.unit, v.shelf, v.notes, v.reorderLevel, v.targetLevel, now, now);
+          if (v.initialQuantity !== null) {
+            const itemId = Number(info.lastInsertRowid);
+            db.prepare('INSERT INTO stock_counts (item_id, quantity, note, counted_at) VALUES (?, ?, ?, ?)')
+              .run(itemId, v.initialQuantity, 'CSV import', now);
+            db.prepare('UPDATE stock_items SET last_quantity = ?, last_counted_at = ? WHERE id = ?')
+              .run(v.initialQuantity, now, itemId);
+          }
+          added++;
+        }
+      }
+    });
+
+    try {
+      runImport();
+    } catch (err: any) {
+      return res.status(500).json({ error: 'The import failed partway through and nothing was saved. ' + (err?.message || '') });
+    }
+    res.json({ added, updated, skipped, errors, total: added + updated });
+  });
+
+  // Flat CSV for a spreadsheet or an order system. status=low exports only
+  // what needs ordering, with a suggested order quantity when a target level is
+  // set. Quantities are the last observed counts, with the time of the count.
+  app.get("/api/stock/export.csv", requireManager, (req, res) => {
+    const status = String(req.query.status ?? 'all');
+    const areaId = String(req.query.areaId ?? '').trim();
+    const where: string[] = ['s.active = 1'];
+    const params: any[] = [];
+    if (areaId) {
+      where.push('s.area_id = ?');
+      params.push(areaId);
+    }
+    const stale = staleCutoff();
+    if (status === 'low') {
+      where.push('s.last_quantity IS NOT NULL AND (s.last_quantity = 0 OR (s.reorder_level IS NOT NULL AND s.last_quantity <= s.reorder_level))');
+    } else if (status === 'out') {
+      where.push('s.last_quantity = 0');
+    } else if (status === 'uncounted') {
+      where.push('s.last_counted_at IS NULL');
+    } else if (status === 'stale') {
+      where.push('s.last_counted_at IS NOT NULL AND s.last_counted_at < ?');
+      params.push(stale);
+    }
+    const rows = db.prepare(`
+      SELECT s.*, f.name AS factory_name, a.name AS area_name
+      FROM stock_items s
+      LEFT JOIN factories f ON f.id = s.factory_id
+      LEFT JOIN areas a ON a.id = s.area_id
+      WHERE ${where.join(' AND ')}
+      ORDER BY s.area_id, s.shelf COLLATE NOCASE, s.name COLLATE NOCASE
+    `).all(...params) as any[];
     const esc = (value: any) => `"${String(value ?? '').replace(/"/g, '""')}"`;
     const header = [
-      'id', 'factory_id', 'factory_name', 'area_id', 'area_name', 'item_name', 'quantity',
-      'location_note', 'notes', 'status', 'walk_id', 'walk_status', 'created_at', 'updated_at',
+      'id', 'factory_id', 'factory_name', 'area_id', 'area_name', 'sku', 'name', 'category', 'unit',
+      'shelf', 'quantity', 'reorder_level', 'target_level', 'suggested_order', 'stock_status',
+      'counted_at', 'last_walk_id', 'notes',
     ];
     const lines = [header.join(',')];
     for (const r of rows) {
+      const qty = r.last_quantity;
+      const out = qty === 0;
+      const low = qty !== null && (qty === 0 || (r.reorder_level !== null && qty <= r.reorder_level));
+      const stockStatus = r.last_counted_at === null
+        ? 'never_counted'
+        : low
+          ? (out ? 'out' : 'low')
+          : r.last_counted_at < stale ? 'stale' : 'ok';
+      let suggested: string | number = '';
+      if (low && r.target_level !== null && qty !== null) suggested = Math.max(0, r.target_level - qty);
       lines.push([
-        r.id, r.factory_id, r.factory_name, r.area_id, r.area_name, r.item_name, r.quantity,
-        r.location_note, r.notes, r.status, r.walk_id ?? '', r.walk_status ?? '',
-        new Date(r.created_at).toISOString(), new Date(r.updated_at).toISOString(),
+        r.id, r.factory_id, r.factory_name, r.area_id, r.area_name, r.sku, r.name, r.category, r.unit,
+        r.shelf, qty ?? '', r.reorder_level ?? '', r.target_level ?? '', suggested, stockStatus,
+        r.last_counted_at ? new Date(r.last_counted_at).toISOString() : '',
+        r.last_walk_id ?? '', r.notes,
       ].map(esc).join(','));
     }
+    const label = ['low', 'out', 'uncounted', 'stale'].includes(status) ? status : 'all';
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="loose-inventory.csv"');
+    res.setHeader('Content-Disposition', `attachment; filename="stock-${label}.csv"`);
     res.send(lines.join('\n') + '\n');
   });
 

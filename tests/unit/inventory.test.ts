@@ -1,75 +1,77 @@
 import { describe, it, expect } from 'vitest';
-import { cleanInventoryInput, cleanWalkRequest, isInventoryStatus } from '../../src/lib/inventory';
+import {
+  cleanStockItemInput, cleanCountInput, cleanWalkRequest, parseCsv, isWalkStatus,
+} from '../../src/lib/inventory';
 
-describe('inventory observations', () => {
-  it('accepts an area and item name and trims optional fields', () => {
-    const res = cleanInventoryInput({
+describe('stock inventory helpers', () => {
+  it('validates a stock item and trims optional fields', () => {
+    const res = cleanStockItemInput({
       factoryId: 'F-01',
       areaId: 'A-100',
-      itemName: '  Three rolls of barbed wire  ',
-      quantity: ' 3 rolls ',
-      locationNote: 'Back corner of the feed store',
-      notes: 'Still wrapped',
+      name: '  Baked beans 400g  ',
+      sku: ' BE-400 ',
+      category: 'Dry goods',
+      unit: 'tin',
+      shelf: 'Aisle 2, shelf B',
+      reorderLevel: '4',
+      targetLevel: '12',
+      initialQuantity: '7',
     });
     expect(res.ok).toBe(true);
     if (res.ok) {
-      expect(res.value).toEqual({
-        factoryId: 'F-01',
-        areaId: 'A-100',
-        itemName: 'Three rolls of barbed wire',
-        quantity: '3 rolls',
-        locationNote: 'Back corner of the feed store',
-        notes: 'Still wrapped',
-      });
+      expect(res.value.name).toBe('Baked beans 400g');
+      expect(res.value.sku).toBe('BE-400');
+      expect(res.value.shelf).toBe('Aisle 2, shelf B');
+      expect(res.value.reorderLevel).toBe(4);
+      expect(res.value.targetLevel).toBe(12);
+      expect(res.value.initialQuantity).toBe(7);
     }
   });
 
-  it('requires an area and an item name', () => {
-    const noArea = cleanInventoryInput({ factoryId: 'F-01', areaId: ' ', itemName: 'Old printer' });
-    expect(noArea.ok).toBe(false);
-    const noName = cleanInventoryInput({ factoryId: 'F-01', areaId: 'A-100', itemName: '   ' });
-    expect(noName.ok).toBe(false);
-    const empty = cleanInventoryInput(null);
-    expect(empty.ok).toBe(false);
+  it('rejects an item without a name or area, or with invalid levels', () => {
+    expect(cleanStockItemInput({ factoryId: 'F-01', areaId: 'A-100', name: '  ' }).ok).toBe(false);
+    expect(cleanStockItemInput({ factoryId: 'F-01', areaId: '', name: 'Milk' }).ok).toBe(false);
+    expect(cleanStockItemInput({ factoryId: 'F-01', areaId: 'A-100', name: 'Milk', reorderLevel: -1 }).ok).toBe(false);
+    expect(cleanStockItemInput({ factoryId: 'F-01', areaId: 'A-100', name: 'Milk', targetLevel: 3.5 }).ok).toBe(false);
+    expect(cleanStockItemInput(null).ok).toBe(false);
   });
 
-  it('caps long text so a stray paste cannot flood the list', () => {
-    const res = cleanInventoryInput({
-      factoryId: 'F-01',
-      areaId: 'A-100',
-      itemName: 'x'.repeat(300),
-      quantity: 'q'.repeat(120),
-      locationNote: 'l'.repeat(400),
-      notes: 'n'.repeat(900),
-    });
-    expect(res.ok).toBe(true);
-    if (res.ok) {
-      expect(res.value.itemName).toHaveLength(120);
-      expect(res.value.quantity).toHaveLength(60);
-      expect(res.value.locationNote).toHaveLength(200);
-      expect(res.value.notes).toHaveLength(500);
+  it('validates a count entry', () => {
+    const ok = cleanCountInput({ itemId: '5', quantity: '0', note: ' Out on shelf ', walkId: '2' });
+    expect(ok.ok).toBe(true);
+    if (ok.ok) {
+      expect(ok.value).toEqual({ itemId: 5, quantity: 0, note: 'Out on shelf', walkId: 2 });
     }
+    expect(cleanCountInput({ itemId: 5, quantity: -1 }).ok).toBe(false);
+    expect(cleanCountInput({ itemId: 5, quantity: 2.5 }).ok).toBe(false);
+    expect(cleanCountInput({ itemId: 0, quantity: 1 }).ok).toBe(false);
+    expect(cleanCountInput({ itemId: 5, quantity: 3, walkId: 'x' }).ok).toBe(false);
   });
 
-  it('only accepts known status values', () => {
-    expect(isInventoryStatus('present')).toBe(true);
-    expect(isInventoryStatus('gone')).toBe(true);
-    expect(isInventoryStatus('deleted')).toBe(false);
-    expect(isInventoryStatus(undefined)).toBe(false);
+  it('parses CSV rows with quotes, commas and CRLF line endings', () => {
+    const rows = parseCsv('sku,name,shelf\r\nBE-400,"Baked beans, 400g","Aisle 2, shelf ""B"""\r\nML-1,Milk 1L,Aisle 1\n');
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toEqual(['sku', 'name', 'shelf']);
+    expect(rows[1]).toEqual(['BE-400', 'Baked beans, 400g', 'Aisle 2, shelf "B"']);
+    expect(rows[2]).toEqual(['ML-1', 'Milk 1L', 'Aisle 1']);
   });
 
   it('validates a walk-round request with an optional note', () => {
-    const ok = cleanWalkRequest({ factoryId: 'F-01', areaId: 'A-100', notes: '  When it is quiet please  ' });
+    const ok = cleanWalkRequest({ factoryId: 'S-01', areaId: 'B-100', notes: '  When it is quiet please  ' });
     expect(ok.ok).toBe(true);
     if (ok.ok) {
-      expect(ok.value).toEqual({ factoryId: 'F-01', areaId: 'A-100', note: 'When it is quiet please' });
+      expect(ok.value).toEqual({ factoryId: 'S-01', areaId: 'B-100', note: 'When it is quiet please' });
     }
-    const capped = cleanWalkRequest({ factoryId: 'F-01', areaId: 'A-100', note: 'n'.repeat(400) });
+    const capped = cleanWalkRequest({ factoryId: 'S-01', areaId: 'B-100', note: 'n'.repeat(400) });
     expect(capped.ok && capped.value.note).toHaveLength(240);
   });
 
-  it('rejects a walk-round request without an area', () => {
-    expect(cleanWalkRequest({ factoryId: 'F-01', areaId: '', note: 'x' }).ok).toBe(false);
+  it('rejects a walk request without an area and checks status values', () => {
+    expect(cleanWalkRequest({ factoryId: 'S-01', areaId: '' }).ok).toBe(false);
     expect(cleanWalkRequest(null).ok).toBe(false);
+    expect(isWalkStatus('requested')).toBe(true);
+    expect(isWalkStatus('in_progress')).toBe(true);
+    expect(isWalkStatus('done')).toBe(true);
+    expect(isWalkStatus('cancelled')).toBe(false);
   });
 });

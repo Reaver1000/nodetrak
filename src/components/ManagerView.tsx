@@ -18,18 +18,19 @@ function formatDuration(ms: number): string {
   return `${(ms / 3_600_000).toFixed(1)}h`;
 }
 
-interface InventoryItemSummary {
-  id: number;
-  factoryId: string;
-  areaId: string;
-  itemName: string;
-  quantity: string;
-  status: string;
-  walkId: number | null;
-  createdAt: number;
+interface StockSummary {
+  items: number;
+  low: number;
+  out: number;
+  neverCounted: number;
+  stale: number;
+  countedRecent: number;
+  lastCountAt: number | null;
+  staleHours: number;
+  openWalks: number;
 }
 
-interface InventoryWalkSummary {
+interface StockWalk {
   id: number;
   factoryId: string;
   areaId: string;
@@ -38,8 +39,40 @@ interface InventoryWalkSummary {
   createdAt: number;
   startedAt: number | null;
   completedAt: number | null;
-  itemCount: number;
-  lastItemAt: number | null;
+  totalItems: number;
+  countedItems: number;
+  lastCountAt: number | null;
+}
+
+interface StockItemSummary {
+  id: number;
+  factoryId: string;
+  areaId: string;
+  name: string;
+  unit: string;
+  shelf: string;
+  lastQuantity: number | null;
+  reorderLevel: number | null;
+  targetLevel: number | null;
+  lastCountedAt: number | null;
+}
+
+interface RecentCount {
+  itemId: number;
+  name: string;
+  quantity: number;
+  shelf: string;
+  areaId: string;
+  factoryId: string;
+  walkId: number | null;
+  countedAt: number;
+}
+
+interface StockOverview {
+  summary: StockSummary;
+  walks: StockWalk[];
+  needsOrder: StockItemSummary[];
+  recentCounts: RecentCount[];
 }
 
 export default function ManagerView({ onOpenInventory }: { onOpenInventory?: () => void } = {}) {
@@ -51,26 +84,23 @@ export default function ManagerView({ onOpenInventory }: { onOpenInventory?: () 
   const [isEditing, setIsEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [qrMachine, setQrMachine] = useState<{ machine: Machine; url: string; label: string } | null>(null);
-  const [invItems, setInvItems] = useState<InventoryItemSummary[]>([]);
-  const [invWalks, setInvWalks] = useState<InventoryWalkSummary[]>([]);
-  const [invUpdatedAt, setInvUpdatedAt] = useState<number>(Date.now());
+  const [stock, setStock] = useState<StockOverview | null>(null);
+  const [stockUpdatedAt, setStockUpdatedAt] = useState<number>(Date.now());
   const qrSvgRef = useRef<HTMLDivElement>(null);
 
   const fetchData = async () => {
     try {
-      const [logsRes, factoryRes, invRes, walksRes] = await Promise.all([
+      const [logsRes, factoryRes, stockRes] = await Promise.all([
         fetch('/api/logs'),
         fetch('/api/factory'),
-        fetch('/api/inventory'),
-        fetch('/api/inventory/walks'),
+        fetch('/api/stock/overview'),
       ]);
       const logsData = await logsRes.json();
       const factoryData = await factoryRes.json();
       setLogs(logsData);
       setFactoryStructure(factoryData);
-      if (invRes.ok) setInvItems(await invRes.json());
-      if (walksRes.ok) setInvWalks(await walksRes.json());
-      setInvUpdatedAt(Date.now());
+      if (stockRes.ok) setStock(await stockRes.json());
+      setStockUpdatedAt(Date.now());
     } catch (err) {
       console.error('Failed to fetch data:', err);
     } finally {
@@ -78,7 +108,7 @@ export default function ManagerView({ onOpenInventory }: { onOpenInventory?: () 
     }
   };
 
-  const inventoryAreaLabel = (factoryId: string, areaId: string) => {
+  const stockAreaLabel = (factoryId: string, areaId: string) => {
     const factory = factoryStructure.find((f) => f.id === factoryId);
     const area = factory?.areas.find((a) => a.id === areaId);
     if (!factory || !area) return 'Unknown area';
@@ -725,22 +755,22 @@ export default function ManagerView({ onOpenInventory }: { onOpenInventory?: () 
             </div>
           </div>
 
-          {/* Loose inventory summary, refreshed by the 5s fetchData poll */}
+          {/* Stock summary, refreshed by the 5s fetchData poll */}
           <section className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 space-y-5">
             <div className="flex items-start justify-between gap-3 flex-wrap">
               <div>
                 <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
                   <Boxes className="w-5 h-5 text-blue-600" />
-                  Loose inventory
+                  Stock on the shelves
                 </h2>
                 <p className="text-sm text-slate-500">
-                  Walk-round requests and what staff have seen lying around. Not live stock levels.
+                  Counts made by staff on their walk-rounds. Each quantity is the last time someone physically looked.
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-green-700 bg-green-50 border border-green-100 rounded-full px-2.5 py-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" aria-hidden="true"></span>
-                  Live, {shortTime(invUpdatedAt)}
+                  Checked {shortTime(stockUpdatedAt)}
                 </span>
                 {onOpenInventory && (
                   <button
@@ -752,65 +782,150 @@ export default function ManagerView({ onOpenInventory }: { onOpenInventory?: () 
                 )}
               </div>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1.5">
-                  <Footprints className="w-3.5 h-3.5" /> Walk-rounds
-                </h3>
-                {invWalks.length === 0 ? (
-                  <p className="text-sm text-slate-500">No walk-rounds requested yet.</p>
-                ) : (
+
+            {!stock ? (
+              <p className="text-sm text-slate-500">Loading stock...</p>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-3">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Items</div>
+                    <div className="text-2xl font-bold text-slate-900 tabular-nums">{stock.summary.items.toLocaleString('en-GB')}</div>
+                    <div className="text-[11px] text-slate-400">in the catalogue</div>
+                  </div>
+                  <div className="rounded-xl border border-amber-100 bg-amber-50/60 p-3">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700">Low or out</div>
+                    <div className="text-2xl font-bold text-amber-700 tabular-nums">{stock.summary.low}</div>
+                    <div className="text-[11px] text-amber-700/70">{stock.summary.out} at zero</div>
+                  </div>
+                  <div className="rounded-xl border border-green-100 bg-green-50/60 p-3">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-green-700">Counted in {stock.summary.staleHours}h</div>
+                    <div className="text-2xl font-bold text-green-700 tabular-nums">{stock.summary.countedRecent}</div>
+                    <div className="text-[11px] text-green-700/70">
+                      {stock.summary.lastCountAt ? `last at ${shortTime(stock.summary.lastCountAt)}` : 'no counts yet'}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-3">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Needs a count</div>
+                    <div className="text-2xl font-bold text-slate-900 tabular-nums">{stock.summary.stale + stock.summary.neverCounted}</div>
+                    <div className="text-[11px] text-slate-400">{stock.summary.neverCounted} never counted</div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
                   <div className="space-y-2">
-                    {invWalks.slice(0, 4).map((walk) => (
-                      <div key={walk.id} className="rounded-xl border border-slate-100 bg-slate-50/60 p-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-bold text-slate-900 truncate">
-                            {inventoryAreaLabel(walk.factoryId, walk.areaId)}
-                          </span>
-                          <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
-                            walk.status === 'in_progress'
-                              ? 'bg-blue-50 text-blue-800 border-blue-100'
-                              : walk.status === 'requested'
-                                ? 'bg-amber-50 text-amber-800 border-amber-200'
-                                : 'bg-green-50 text-green-700 border-green-100'
-                          }`}>
-                            {walk.status === 'in_progress' ? 'In progress' : walk.status === 'requested' ? 'Requested' : 'Done'}
-                          </span>
-                        </div>
-                        <div className="text-xs text-slate-500 mt-1">
-                          {walk.itemCount} {walk.itemCount === 1 ? 'item' : 'items'}
-                          {walk.lastItemAt ? ` · last at ${shortTime(walk.lastItemAt)}` : ''}
-                          {walk.note ? ` · “${walk.note}”` : ''}
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                      <Footprints className="w-3.5 h-3.5" /> Walk-rounds
+                    </h3>
+                    {stock.walks.filter((w) => w.status !== 'done').length === 0 ? (
+                      <p className="text-sm text-slate-500">No walk-rounds open.</p>
+                    ) : (
+                      stock.walks.filter((w) => w.status !== 'done').slice(0, 4).map((walk) => {
+                        const pct = walk.totalItems > 0
+                          ? Math.min(100, Math.round((walk.countedItems / walk.totalItems) * 100))
+                          : 0;
+                        return (
+                          <div key={walk.id} className="rounded-xl border border-slate-100 bg-slate-50/60 p-3 space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-sm font-bold text-slate-900 truncate">
+                                {stockAreaLabel(walk.factoryId, walk.areaId)}
+                              </span>
+                              <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                                walk.status === 'in_progress'
+                                  ? 'bg-blue-50 text-blue-800 border-blue-100'
+                                  : 'bg-amber-50 text-amber-800 border-amber-200'
+                              }`}>
+                                {walk.status === 'in_progress' ? 'In progress' : 'Requested'}
+                              </span>
+                            </div>
+                            {walk.totalItems > 0 && walk.totalItems <= 150 && (
+                              <div className="h-1.5 w-full rounded-full bg-slate-200/70 overflow-hidden">
+                                <div className="h-full bg-blue-500 rounded-full transition-all" style={{ width: `${pct}%` }}></div>
+                              </div>
+                            )}
+                            <div className="text-xs text-slate-500">
+                              {walk.countedItems} counted{walk.totalItems > 0 ? ` of ${walk.totalItems.toLocaleString('en-GB')} in the area` : ''}
+                              {walk.lastCountAt ? ` · last ${shortTime(walk.lastCountAt)}` : ''}
+                            </div>
+                            {walk.note && <p className="text-xs text-slate-500 truncate">“{walk.note}”</p>}
+                          </div>
+                        );
+                      })
+                    )}
+                    {stock.recentCounts.length > 0 && (
+                      <div className="pt-1">
+                        <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Recently counted</h4>
+                        <div className="space-y-1">
+                          {stock.recentCounts.slice(0, 4).map((count) => (
+                            <div key={count.itemId} className="flex items-center justify-between gap-2 text-xs">
+                              <span className="text-slate-600 truncate">
+                                {count.name}
+                                <span className="text-slate-400"> · {count.shelf || 'No shelf noted'}</span>
+                              </span>
+                              <span className="text-slate-500 tabular-nums whitespace-nowrap">
+                                {count.quantity} · {shortTime(count.countedAt)}
+                              </span>
+                            </div>
+                          ))}
                         </div>
                       </div>
-                    ))}
+                    )}
                   </div>
-                )}
-              </div>
-              <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Recently seen</h3>
-                {invItems.filter((i) => i.status === 'present').length === 0 ? (
-                  <p className="text-sm text-slate-500">No loose items recorded yet.</p>
-                ) : (
-                  <div className="space-y-2">
-                    {invItems.filter((i) => i.status === 'present').slice(0, 4).map((item) => (
-                      <div key={item.id} className="rounded-xl border border-slate-100 bg-slate-50/60 p-3 flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="text-sm font-bold text-slate-900 truncate">
-                            {item.itemName}
-                            {item.quantity ? <span className="font-mono font-normal text-slate-500"> · {item.quantity}</span> : null}
-                          </div>
-                          <div className="text-xs text-slate-500 truncate">
-                            {inventoryAreaLabel(item.factoryId, item.areaId)}{item.walkId ? ' · walk-round' : ''}
-                          </div>
-                        </div>
-                        <span className="text-xs text-slate-400 whitespace-nowrap">{shortTime(item.createdAt)}</span>
+
+                  <div className="lg:col-span-2 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Needs ordering</h3>
+                      <a
+                        href="/api/stock/export.csv?status=low"
+                        download
+                        className="text-[11px] font-bold text-blue-600 hover:text-blue-700"
+                      >
+                        Order list CSV
+                      </a>
+                    </div>
+                    {stock.needsOrder.length === 0 ? (
+                      <p className="text-sm text-slate-500">Nothing is at or below its reorder level.</p>
+                    ) : (
+                      <div className="divide-y divide-slate-100 rounded-xl border border-slate-100">
+                        {stock.needsOrder.map((item) => {
+                          const qty = item.lastQuantity ?? 0;
+                          const out = qty === 0;
+                          const suggested = item.targetLevel !== null
+                            ? Math.max(0, item.targetLevel - qty)
+                            : null;
+                          return (
+                            <div key={item.id} className="p-3 flex items-center justify-between gap-3">
+                              <div className="min-w-0">
+                                <div className="text-sm font-bold text-slate-900 truncate">{item.name}</div>
+                                <div className="text-xs text-slate-500 truncate">
+                                  {item.shelf || 'No shelf noted'} · {stockAreaLabel(item.factoryId, item.areaId)}
+                                  {item.lastCountedAt ? ` · counted ${shortTime(item.lastCountedAt)}` : ''}
+                                </div>
+                              </div>
+                              <div className="text-right shrink-0">
+                                <div className={`text-sm font-bold tabular-nums ${out ? 'text-red-600' : 'text-amber-700'}`}>
+                                  {qty} {item.unit || 'left'}
+                                </div>
+                                <div className="text-[11px] text-slate-400">
+                                  {suggested !== null
+                                    ? `order ${suggested}`
+                                    : item.reorderLevel !== null
+                                      ? `reorder at ${item.reorderLevel}`
+                                      : 'no reorder level'}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
-                    ))}
+                    )}
+                    <p className="text-[11px] text-slate-400">
+                      Based on the last count of each item. Suggested order uses the target level when one is set.
+                    </p>
                   </div>
-                )}
-              </div>
-            </div>
+                </div>
+              </>
+            )}
           </section>
 
           {/* Charts */}

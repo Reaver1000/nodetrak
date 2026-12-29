@@ -336,6 +336,40 @@ const SPECS: TemplateSpec[] = [
       ] },
     ],
   },
+  {
+    id: 'retail',
+    label: 'Small shop',
+    summary: 'Shop floor sections, shelving and the backroom.',
+    siteName: 'Corner Store Erfurt',
+    terminology: { factory: 'Shop', area: 'Section', machine: 'Shelf', part: 'Bin' },
+    issueTypes: issueTypesFor(['Fixture Fault', 'Electrical Issue', 'Till or Scanner Issue']),
+    areas: [
+      { name: 'Front of Store', machines: [
+        { name: 'Checkout Counter', parts: ['Till', 'Card Reader'] },
+        { name: 'Promo Display', parts: ['Shelving', 'Price Rail'] },
+        { name: 'Window Fridge', parts: ['Compressor', 'Door Seal'] },
+      ] },
+      { name: 'Drinks & Dairy', machines: [
+        { name: 'Chilled Shelving', parts: ['Shelf 1', 'Shelf 2'] },
+        { name: 'Upright Fridge', parts: ['Compressor', 'Thermostat'] },
+        { name: 'Milk Cage', parts: ['Wheels', 'Runners'] },
+      ] },
+      { name: 'Dry Goods', machines: [
+        { name: 'Aisle 1 Shelving', parts: ['Shelf A', 'Shelf B'] },
+        { name: 'Aisle 2 Shelving', parts: ['Shelf A', 'Shelf B'] },
+        { name: 'Pallet Stack', parts: ['Pump Truck'] },
+      ] },
+      { name: 'Household & Toiletries', machines: [
+        { name: 'Aisle 3 Shelving', parts: ['Shelf A', 'Shelf B'] },
+        { name: 'Cleaning Cupboard', parts: ['Mop Sink', 'Shelf'] },
+      ] },
+      { name: 'Backroom', machines: [
+        { name: 'Stockroom Shelving', parts: ['Bay 1', 'Bay 2'] },
+        { name: 'Chest Freezer', parts: ['Compressor', 'Lid Seal'] },
+        { name: 'Roll Cage Bay' },
+      ] },
+    ],
+  },
 ];
 
 export const WORKPLACE_TEMPLATES: WorkplaceTemplate[] = SPECS.map(makeTemplate);
