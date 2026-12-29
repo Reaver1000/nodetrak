@@ -59,7 +59,7 @@ db.exec(`
   -- Store inventory built from frequent staff counts. stock_items is the
   -- catalogue; stock_counts is the anonymous history of what was on the shelf
   -- when someone looked. The last_* columns are a cache of the newest count so
-  -- list filters stay fast with 10,000+ items.
+  -- list filters stay fast with a full shop catalogue.
   CREATE TABLE IF NOT EXISTS stock_items (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     factory_id TEXT NOT NULL,

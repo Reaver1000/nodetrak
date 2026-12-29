@@ -14,7 +14,7 @@ NodeTrak is an open-source, offline-first progressive web app for anonymous faul
 
 Try the live demo at **https://reaver1000.github.io/nodetrak/**.
 
-It runs a fictional corner shop, Corner Store, with 250 products across 21 shelves, three walk-rounds and a set of fixture faults. The catalogue is curated smaller than the 10,000 item scale test so there is less to scroll on a phone; the list, import and ordering code is the same. No sign-in is needed. Use the Manager / Staff switch at the top to move between the manager dashboard and the staff reporting and counting flows.
+It runs a fictional corner shop, Corner Store, with 250 products across 21 shelves, three walk-rounds and a set of fixture faults. The catalogue is a curated 250 product shop so there is less to scroll on a phone; the list, import and ordering code is the same. No sign-in is needed. Use the Manager / Staff switch at the top to move between the manager dashboard and the staff reporting and counting flows.
 
 The demo is a static build with no backend. Every `/api` call is answered inside the browser and state is saved in that browser's `localStorage`, so one visitor cannot see or change another visitor's copy. **Reset demo** clears local changes and reloads the seeded shop. The demo build makes no third-party requests.
 
@@ -44,7 +44,7 @@ People stay quiet for a reason: reporting a recurring fault on your own machine 
 - Controls access with Google Sign-In, a local allow-list, role-based access and server-side sessions in HTTP-only cookies.
 - Meets WCAG 2.2 Level AA, checked with automated tooling, keyboard traversal and screen-reader testing.
 - Adapts to the workplace through setup templates. Pick an environment and NodeTrak sets the four hierarchy labels, a seeded example structure and matching issue types.
-- Includes a **Stock** tab for counting stock on the shelves. Load a supplier or ordering CSV of up to 10,000 items with shelf locations, let staff record counts as they walk past, and ask for a walk-round of one area when it is quiet. Counts, low-stock items and walk progress appear on the manager dashboard within seconds.
+- Includes a **Stock** tab for counting stock on the shelves. Load a supplier or ordering CSV with shelf locations, let staff record counts as they walk past, and ask for a walk-round of one area when it is quiet. Counts, low-stock items and walk progress appear on the manager dashboard within seconds.
 
 ## Workplace templates
 
@@ -67,9 +67,9 @@ Applying a template replaces the current hierarchy and labels. Reports already s
 
 ## Stock counts and walk-rounds
 
-The **Inventory** tab is a stock list built from what staff physically see on the shelves. A small shop with 10,000 items can load its supplier or ordering list as CSV, then pickers, packers and shop staff record counts as they walk past. Each row shows the last observed quantity, the time someone last looked and the exact shelf, so the list is as close to real time as the walk-round makes it. It is not synced from a till or a warehouse system.
+The **Inventory** tab is a stock list built from what staff physically see on the shelves. A small shop can load its supplier or ordering list as CSV, then pickers, packers and shop staff record counts as they walk past. Each row shows the last observed quantity, the time someone last looked and the exact shelf, so the list is as close to real time as the walk-round makes it. It is not synced from a till or a warehouse system.
 
-- **Catalogue at scale:** names, SKUs, shelf locations, categories, units, reorder and target levels. Search, area, status, category and sort filters run in SQLite and the list is paginated (25 items, or 50 during a walk), so a 10,000 item catalogue stays fast in the browser. Counting is inline: type the number, press Enter, and focus moves to the next uncounted row.
+- **Catalogue at scale:** names, SKUs, shelf locations, categories, units, reorder and target levels. Search, area, status, category and sort filters run in SQLite and the list is paginated (25 items, or 50 during a walk), so a full shop catalogue stays fast in the browser. Counting is inline: type the number, press Enter, and focus moves to the next uncounted row.
 - **Near real-time view:** the stock list, the manager dashboard panel and walk-round progress poll every few seconds. New counts, low items and recently counted items appear without a reload. Every row carries its own last-count time, and the summary splits items into counted and not counted in the last 24 hours.
 - **Walk-rounds:** a manager asks for one area to be counted when it is quiet, with an optional note. The request moves through Requested, In progress and Done. Staff start or pause the walk, see the area in shelf order, can hide items already counted in that walk, and finish when done. Counts made during a walk are linked to it.
 - **Anonymous counts:** `stock_counts` has no author, device or session column, same as fault reports. Managers can edit the catalogue, set reorder and target levels, delete items and delete walk-rounds. Staff can add an item they find on the shelf, and its first count can join the open walk.

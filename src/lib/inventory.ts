@@ -87,7 +87,7 @@ function parseLevel(value: unknown): { value: number | null; error?: string } {
 /**
  * Validate a catalogue item. For a small store a row can be as thin as a name
  * and a location in the shop; SKU, category, unit and reorder levels are
- * optional so importing a 10,000-row price list does not require tidying it
+ * optional so importing a full supplier price list does not require tidying it
  * first.
  */
 export function cleanStockItemInput(input: StockItemInput | null | undefined): CleanStockItemResult {

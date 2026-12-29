@@ -65,7 +65,7 @@ async function startServer() {
   // cookie is set correctly in production.
   app.set('trust proxy', 1);
 
-  // 6mb allows a 10,000-row stock list to be imported as CSV inside JSON.
+  // 6mb allows a large stock list to be imported as CSV inside JSON.
   app.use(express.json({ limit: '6mb' }));
   app.use(cookieParser());
 
@@ -508,7 +508,7 @@ async function startServer() {
   };
 
   // One poll-friendly payload for the manager dashboard and the inventory tab.
-  // Everything is computed in SQL so even a 10,000 item catalogue stays tiny.
+  // Everything is computed in SQL so even a large catalogue stays tiny.
   app.get("/api/stock/overview", requireAuth, (_req, res) => {
     res.json(getStockSummary());
   });
