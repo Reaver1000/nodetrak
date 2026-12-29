@@ -15,7 +15,7 @@ import {
 import { DEMO_SEED } from './seed';
 import { DEMO_STATE_KEY } from './reset';
 
-const DEMO_STATE_VERSION = 3;
+const DEMO_STATE_VERSION = 4;
 const STALE_HOURS = 24;
 const MANAGER_EMAIL = 'manager@cornerstore.demo';
 const STAFF_EMAIL = 'staff@cornerstore.demo';
@@ -99,7 +99,9 @@ function clone<T>(value: T): T {
 function retailFactory(): Factory {
   const template = WORKPLACE_TEMPLATES.find((t) => t.id === 'retail');
   if (!template) throw new Error('The small shop template is missing.');
-  return clone(template.factory);
+  const factory = clone(template.factory);
+  factory.name = 'Corner Store';
+  return factory;
 }
 
 function buildSeedState(): DemoState {

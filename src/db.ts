@@ -152,7 +152,7 @@ if (factoryCount.count === 0) {
     // assembly, packaging and finally dispatch. The area and machine codes are
     // grouped by stage so the flow is legible: A-1xx goods in, A-2xx store,
     // A-3xx processing, A-4xx assembly, A-5xx packaging, A-6xx dispatch.
-    insertFactory.run('F-01', 'Meridian Precision Works');
+    insertFactory.run('F-01', 'Workshop');
 
     const areas: [string, string][] = [
       ['A-100', 'Goods In'],

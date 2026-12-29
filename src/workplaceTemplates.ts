@@ -26,7 +26,6 @@ interface TemplateSpec {
   id: string;
   label: string;
   summary: string;
-  siteName: string;
   terminology: Required<FactoryTerminology>;
   issueTypes: IssueType[];
   areas: TemplateArea[];
@@ -69,7 +68,7 @@ function makeTemplate(spec: TemplateSpec): WorkplaceTemplate {
     issueTypes: spec.issueTypes,
     factory: {
       id: 'F-01',
-      name: spec.siteName,
+      name: spec.label,
       terminology: spec.terminology,
       issueTypes: spec.issueTypes,
       areas,
@@ -82,7 +81,6 @@ const SPECS: TemplateSpec[] = [
     id: 'manufacturing',
     label: 'Manufacturing workshop',
     summary: 'Fabrication and assembly, from goods in to dispatch.',
-    siteName: 'Meridian Precision Works',
     terminology: { factory: 'Factory', area: 'Area', machine: 'Machine', part: 'Part' },
     issueTypes: issueTypesFor(['Mechanical Failure', 'Electrical Issue', 'Software Glitch']),
     areas: [
@@ -120,7 +118,6 @@ const SPECS: TemplateSpec[] = [
     id: 'warehouse',
     label: 'Fulfilment warehouse',
     summary: 'Inbound, storage, picking and outbound flows.',
-    siteName: 'Northgate Fulfilment Centre',
     terminology: { factory: 'Warehouse', area: 'Zone', machine: 'Equipment', part: 'Component' },
     issueTypes: issueTypesFor(['Equipment Fault', 'Electrical Issue', 'Scanner or System Issue']),
     areas: [
@@ -149,7 +146,6 @@ const SPECS: TemplateSpec[] = [
     id: 'hospital',
     label: 'Hospital ward',
     summary: 'Clinical devices on wards, imaging and labs.',
-    siteName: 'Klinikum am Wald',
     terminology: { factory: 'Hospital', area: 'Ward', machine: 'Device', part: 'Accessory' },
     issueTypes: issueTypesFor(['Device Fault', 'Power Issue', 'Software Issue']),
     areas: [
@@ -178,7 +174,6 @@ const SPECS: TemplateSpec[] = [
     id: 'office',
     label: 'Office',
     summary: 'Floors, meeting rooms and the comms room.',
-    siteName: 'Kontor Nord',
     terminology: { factory: 'Office', area: 'Floor', machine: 'Station', part: 'Networking' },
     issueTypes: issueTypesFor(['Equipment Fault', 'Power Issue', 'Software or Network Issue']),
     areas: [
@@ -202,7 +197,6 @@ const SPECS: TemplateSpec[] = [
     id: 'kitchen',
     label: 'Commercial kitchen',
     summary: 'Prep, hot line and wash areas.',
-    siteName: 'Kantine im Hof',
     terminology: { factory: 'Kitchen', area: 'Section', machine: 'Appliance', part: 'Component' },
     issueTypes: issueTypesFor(['Appliance Fault', 'Electrical Issue', 'Control Panel Issue']),
     areas: [
@@ -226,7 +220,6 @@ const SPECS: TemplateSpec[] = [
     id: 'datacentre',
     label: 'Data centre',
     summary: 'Racks, power and cooling across two halls.',
-    siteName: 'Rechenzentrum Nord',
     terminology: { factory: 'Data Centre', area: 'Hall', machine: 'Rack', part: 'Component' },
     issueTypes: issueTypesFor(['Hardware Fault', 'Power or Cooling Issue', 'Software or Network Issue']),
     areas: [
@@ -250,7 +243,6 @@ const SPECS: TemplateSpec[] = [
     id: 'lab',
     label: 'Laboratory',
     summary: 'Sample preparation, analysis and cold storage.',
-    siteName: 'Werkstofflabor Sued',
     terminology: { factory: 'Laboratory', area: 'Lab', machine: 'Instrument', part: 'Module' },
     issueTypes: issueTypesFor(['Instrument Fault', 'Power Issue', 'Software or Calibration Issue']),
     areas: [
@@ -275,7 +267,6 @@ const SPECS: TemplateSpec[] = [
     id: 'construction',
     label: 'Construction site',
     summary: 'Groundworks, structure and site services.',
-    siteName: 'Baustelle Sued',
     terminology: { factory: 'Construction Site', area: 'Zone', machine: 'Plant', part: 'Attachment' },
     issueTypes: issueTypesFor(['Plant Fault', 'Electrical Issue', 'Control or Sensor Issue']),
     areas: [
@@ -300,7 +291,6 @@ const SPECS: TemplateSpec[] = [
     id: 'farm',
     label: 'Farm',
     summary: 'Yard, barns, workshop, stores and fields.',
-    siteName: 'Oakfield Farm',
     terminology: { factory: 'Farm', area: 'Area', machine: 'Equipment', part: 'Part' },
     issueTypes: issueTypesFor(['Equipment Fault', 'Electrical Issue', 'Control or Sensor Issue']),
     areas: [
@@ -340,7 +330,6 @@ const SPECS: TemplateSpec[] = [
     id: 'retail',
     label: 'Small shop',
     summary: 'Shop floor sections, shelving and the backroom.',
-    siteName: 'Corner Store',
     terminology: { factory: 'Shop', area: 'Section', machine: 'Shelf', part: 'Bin' },
     issueTypes: issueTypesFor(['Fixture Fault', 'Electrical Issue', 'Till or Scanner Issue']),
     areas: [

@@ -274,7 +274,7 @@ export default function ManagerView({ onOpenInventory }: { onOpenInventory?: () 
 
   const applyTemplate = (template: WorkplaceTemplate) => {
     const ok = window.confirm(
-      `Apply the ${template.label} template? This replaces the current hierarchy and level labels with "${template.factory.name}".`
+      `Apply the ${template.label} template? This replaces the site name, hierarchy and level labels.`
     );
     if (!ok) return;
     const next: Factory[] = [JSON.parse(JSON.stringify(template.factory))];
@@ -1128,7 +1128,7 @@ export default function ManagerView({ onOpenInventory }: { onOpenInventory?: () 
                   className="text-left p-3 rounded-xl border border-slate-200 bg-white hover:border-blue-600 transition-all"
                 >
                   <div className="font-bold text-sm text-slate-900">{template.label}</div>
-                  <div className="text-xs text-slate-500 mt-0.5">{template.factory.name}</div>
+                  <div className="text-xs text-slate-500 mt-0.5">{template.summary}</div>
                   <div className="text-[10px] font-mono text-slate-400 mt-1.5">
                     {template.terminology.factory} / {template.terminology.area} / {template.terminology.machine} / {template.terminology.part}
                   </div>

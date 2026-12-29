@@ -50,20 +50,20 @@ People stay quiet for a reason: reporting a recurring fault on your own machine 
 
 NodeTrak starts from the dashboard. On a fresh workspace the analytics page points to the template picker in Machine Registry, where ten workplace templates are available:
 
-| Template | Factory label | Areas | Machines | Parts | Example site |
-|---|---|---|---|---|---|
-| Manufacturing workshop | Factory | Area | Machine | Part | Meridian Precision Works |
-| Fulfilment warehouse | Warehouse | Zone | Equipment | Component | Northgate Fulfilment Centre |
-| Hospital ward | Hospital | Ward | Device | Accessory | Klinikum am Wald |
-| Office | Office | Floor | Station | Networking | Kontor Nord |
-| Commercial kitchen | Kitchen | Section | Appliance | Component | Kantine im Hof |
-| Data centre | Data Centre | Hall | Rack | Component | Rechenzentrum Nord |
-| Laboratory | Laboratory | Lab | Instrument | Module | Werkstofflabor Sued |
-| Construction site | Construction Site | Zone | Plant | Attachment | Baustelle Sued |
-| Farm | Farm | Area | Equipment | Part | Oakfield Farm |
-| Small shop | Shop | Section | Shelf | Bin | Corner Store |
+| Template | Factory label | Areas | Machines | Parts |
+|---|---|---|---|---|
+| Manufacturing workshop | Factory | Area | Machine | Part |
+| Fulfilment warehouse | Warehouse | Zone | Equipment | Component |
+| Hospital ward | Hospital | Ward | Device | Accessory |
+| Office | Office | Floor | Station | Networking |
+| Commercial kitchen | Kitchen | Section | Appliance | Component |
+| Data centre | Data Centre | Hall | Rack | Component |
+| Laboratory | Laboratory | Lab | Instrument | Module |
+| Construction site | Construction Site | Zone | Plant | Attachment |
+| Farm | Farm | Area | Equipment | Part |
+| Small shop | Shop | Section | Shelf | Bin |
 
-Applying a template replaces the current hierarchy and labels. Reports already stored keep the IDs they were written with. Every label and structure can still be edited by hand in Machine Registry after choosing a template.
+Applying a template replaces the site name, hierarchy and level labels. The site name starts as the template label, so it can be renamed in Machine Registry. Reports already stored keep the IDs they were written with, and every label and structure can still be edited by hand.
 
 ## Stock counts and walk-rounds
 

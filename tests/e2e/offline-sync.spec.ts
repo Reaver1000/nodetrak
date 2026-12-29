@@ -28,7 +28,7 @@ test.describe('Offline sync cycle', () => {
     await page.getByText('Report a Problem').click();
 
     // Select factory
-    await page.getByText('Meridian Precision Works').click();
+    await page.getByText('Workshop', { exact: true }).click();
 
     // Select area
     await page.getByText('Processing').click();
@@ -85,7 +85,7 @@ test.describe('Manager view', () => {
   });
 
   test('registry tab shows factory hierarchy', async ({ page }) => {
-    await page.getByText('Registry').click();
-    await expect(page.getByText('Meridian Precision Works')).toBeVisible();
+    await page.getByText('Machine Registry').click();
+    await expect(page.getByText('Workshop', { exact: true })).toBeVisible();
   });
 });
