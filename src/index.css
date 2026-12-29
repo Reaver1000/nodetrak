@@ -1,0 +1,130 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("/fonts/SpaceGrotesk.woff2") format("woff2");
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("/fonts/InstrumentSerif-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("/fonts/InstrumentSerif-Italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@theme {
+  --font-sans: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Instrument Serif", Georgia, serif;
+}
+
+:root {
+  --ink: #08111f;
+  --ink-2: #0c1728;
+  --ink-3: #13233b;
+  --paper: #f3efe5;
+  --paper-2: #eae4d6;
+  --paper-soft: #fbf8f1;
+  --text: #111a27;
+  --muted: #4d5868;
+  --muted-2: #6b7686;
+  --rust: #b8430b;
+  --orange: #ff6a1a;
+  --orange-2: #ff8b4a;
+  --line: rgba(17, 26, 39, .14);
+  --cream: #eee9dc;
+}
+
+@layer base {
+  html {
+    background: var(--paper);
+  }
+  body {
+    @apply antialiased;
+    background: var(--paper);
+    color: var(--text);
+    font-family: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  }
+  h1, h2 {
+    font-family: "Instrument Serif", Georgia, serif;
+    font-weight: 400 !important;
+    letter-spacing: -0.01em;
+  }
+  ::selection {
+    background: var(--orange);
+    color: var(--ink);
+  }
+}
+
+/* Warm paper surfaces in place of cool slate */
+.bg-white { background-color: var(--paper-soft) !important; }
+.bg-slate-50 { background-color: var(--paper) !important; }
+.bg-slate-50\/60 { background-color: rgba(251, 248, 241, .72) !important; }
+.bg-slate-50\/50 { background-color: rgba(243, 239, 229, .5) !important; }
+.hover\:bg-slate-50:hover { background-color: #f7f3ea !important; }
+.hover\:bg-slate-50\/50:hover { background-color: rgba(243, 239, 229, .55) !important; }
+.bg-slate-100 { background-color: #ece6d8 !important; }
+.bg-slate-200 { background-color: #e2dbcb !important; }
+.hover\:bg-slate-200:hover { background-color: #dfd8c8 !important; }
+.bg-slate-900 { background-color: var(--ink) !important; }
+.hover\:bg-slate-800:hover { background-color: var(--ink-3) !important; }
+
+/* Ink text on paper */
+.text-slate-900 { color: #111a27 !important; }
+.text-slate-800 { color: #1a2535 !important; }
+.text-slate-700 { color: #2a3442 !important; }
+.text-slate-600 { color: #3b4554 !important; }
+.text-slate-500 { color: #4d5868 !important; }
+.text-slate-400 { color: #6b7686 !important; }
+.text-slate-300 { color: #98a2af !important; }
+.hover\:text-slate-700:hover { color: #111a27 !important; }
+.hover\:text-slate-600:hover { color: #2a3442 !important; }
+.border-slate-100, .border-slate-200, .border-slate-300 { border-color: var(--line) !important; }
+.border-red-50 { border-color: rgba(184, 67, 11, .18) !important; }
+
+/* Blue actions become signal orange with ink text (6.6:1 contrast) */
+.bg-blue-50 { background-color: rgba(255, 106, 26, .08) !important; }
+.bg-blue-100 { background-color: rgba(255, 106, 26, .15) !important; }
+.bg-blue-600, .bg-blue-700 {
+  background-color: var(--orange) !important;
+  color: var(--ink) !important;
+}
+.hover\:bg-blue-100:hover { background-color: rgba(255, 106, 26, .22) !important; }
+.hover\:bg-blue-700:hover { background-color: var(--orange-2) !important; }
+.text-blue-400, .text-blue-500 { color: var(--orange) !important; }
+.text-blue-600, .text-blue-700, .text-blue-800 { color: var(--rust) !important; }
+.hover\:text-blue-600:hover, .hover\:text-blue-700:hover { color: var(--rust) !important; }
+.border-blue-100, .border-blue-200 { border-color: rgba(255, 106, 26, .3) !important; }
+.hover\:border-blue-400:hover, .hover\:border-blue-600:hover { border-color: var(--orange) !important; }
+.focus\:border-blue-500:focus, .focus\:border-blue-600:focus { border-color: var(--orange) !important; }
+.focus\:ring-blue-500:focus {
+  --tw-ring-color: rgba(255, 106, 26, .3) !important;
+  box-shadow: 0 0 0 3px rgba(255, 106, 26, .22) !important;
+}
+
+input, textarea, select { color: var(--text); }
+input::placeholder, textarea::placeholder { color: #8a94a2; }
+
+.brand-wordmark {
+  font-family: "Instrument Serif", Georgia, serif;
+  font-weight: 400;
+  font-size: 1.65rem;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
+    transition-duration: .001ms !important;
+  }
+}

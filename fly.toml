@@ -1,0 +1,55 @@
+# Fly.io configuration for NodeTrak.
+# App name must be globally unique - change it if "nodetrak" is taken
+# (e.g. nodetrak-db, nodetrak-uat). The public URL becomes https://<app>.fly.dev
+app = "nodetrak"
+primary_region = "fra"  # Frankfurt - closest region
+
+[build]
+  # The frontend Google client ID is inlined at build time. Either set it here,
+  # or pass it at deploy: fly deploy --build-arg VITE_GOOGLE_CLIENT_ID=...
+  [build.args]
+    VITE_GOOGLE_CLIENT_ID = "your-client-id.apps.googleusercontent.com"
+
+[env]
+  NODE_ENV = "production"
+  PORT = "3000"
+  DB_PATH = "/data/nodetrak.db"
+
+  # REQUIRED. The SERVER-side Google client ID, used to verify ID tokens and to
+  # decide whether authentication is enforced. This is distinct from the
+  # build-time VITE_GOOGLE_CLIENT_ID above, which only reaches the browser.
+  #
+  # With NODE_ENV=production and this unset, src/auth.ts refuses to start. That
+  # is deliberate: before this guard existed, a deploy missing this value served
+  # the entire API with authentication disabled. If a deploy fails health checks
+  # immediately after boot, check this first.
+  #
+  # A Google client ID is public, so keeping it here is fine. Set it to the same
+  # value as VITE_GOOGLE_CLIENT_ID.
+  GOOGLE_CLIENT_ID = "your-client-id.apps.googleusercontent.com"
+
+  # REQUIRED for a publicly reachable instance. Names the single account allowed
+  # to claim the manager role on an empty allow-list. Without it, in production
+  # nobody can bootstrap and the first sign-in is refused; with the earlier
+  # unconditional behaviour, whoever found the URL first became manager.
+  BOOTSTRAP_MANAGER_EMAIL = "manager@example.com"
+
+# Persistent volume - the SQLite database lives here and survives restarts and
+# redeploys. Create it once: fly volume create nodetrak_data --region fra --size 1
+[mounts]
+  source = "nodetrak_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  # Scale to zero when idle to minimise cost; cold start is a few seconds.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+# IMPORTANT: keep this a single machine. SQLite is single-writer, so the app
+# must not be scaled to multiple instances.
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

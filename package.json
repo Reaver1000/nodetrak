@@ -1,0 +1,67 @@
+{
+  "name": "nodetrak",
+  "version": "1.0.0",
+  "description": "Offline-first PWA for anonymous factory-floor fault reporting and downtime analytics.",
+  "type": "module",
+  "license": "MIT",
+  "author": "David Buchan",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Reaver1000/nodetrak.git"
+  },
+  "homepage": "https://github.com/Reaver1000/nodetrak#readme",
+  "keywords": [
+    "pwa",
+    "offline-first",
+    "indexeddb",
+    "service-worker",
+    "oauth2",
+    "accessibility",
+    "react",
+    "typescript",
+    "express",
+    "sqlite"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "tsx server.ts",
+    "build": "vite build",
+    "start": "tsx server.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@tailwindcss/vite": "^4.1.14",
+    "@vitejs/plugin-react": "^5.0.4",
+    "better-sqlite3": "^12.9.0",
+    "cookie-parser": "^1.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^8.5.1",
+    "idb": "^8.0.3",
+    "jose": "^6.2.3",
+    "lucide-react": "^0.546.0",
+    "qrcode.react": "^4.2.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "recharts": "^3.8.1",
+    "tsx": "^4.21.0",
+    "vite": "^6.2.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.59.1",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/cookie-parser": "^1.4.10",
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.14.0",
+    "@types/supertest": "^7.2.0",
+    "@vitest/coverage-v8": "^4.1.5",
+    "supertest": "^7.2.2",
+    "tailwindcss": "^4.1.14",
+    "typescript": "~5.8.2",
+    "vitest": "^4.1.5"
+  }
+}

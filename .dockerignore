@@ -1,0 +1,20 @@
+# Force a clean Linux install of node_modules inside the image (the host's
+# better-sqlite3 binary is built for the wrong OS).
+node_modules
+dist
+coverage
+
+# Local data and secrets must never enter the image.
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.*
+
+# Dev-only and VCS artefacts.
+.git
+.gitignore
+tests
+playwright-report
+test-results
+*.log
