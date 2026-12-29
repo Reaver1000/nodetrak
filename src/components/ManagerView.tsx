@@ -9,6 +9,7 @@ import { Factory, Area, Machine, MachinePart, levelLabel, TermLevel } from '../c
 import { pairLogsForDowntime, type LogEntry, type DowntimeEvent } from '../lib/pairLogs';
 import UserManagement from './UserManagement';
 import { WORKPLACE_TEMPLATES, type WorkplaceTemplate } from '../workplaceTemplates';
+import { downloadStockCsv } from '../lib/stockExport';
 
 type Log = LogEntry;
 
@@ -657,7 +658,7 @@ export default function ManagerView({ onOpenInventory }: { onOpenInventory?: () 
 
   return (
     <div className="max-w-6xl mx-auto p-6 space-y-8">
-      <header className="flex items-center justify-between">
+      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="space-y-1">
           <h1 className="text-3xl font-bold text-slate-900 flex items-center gap-2">
             <LayoutDashboard className="text-blue-600" />
@@ -665,22 +666,22 @@ export default function ManagerView({ onOpenInventory }: { onOpenInventory?: () 
           </h1>
           <p className="text-slate-500">Operational Bottleneck Analysis</p>
         </div>
-        <div className="flex items-center bg-slate-100 p-1 rounded-xl">
+        <div className="flex items-center self-start sm:self-auto bg-slate-100 p-1 rounded-xl">
           <button
             onClick={() => setActiveTab('analytics')}
-            className={`px-4 py-2 rounded-lg text-sm font-bold transition-all ${activeTab === 'analytics' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500'}`}
+            className={`px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition-all ${activeTab === 'analytics' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500'}`}
           >
             Analytics
           </button>
           <button
             onClick={() => setActiveTab('registry')}
-            className={`px-4 py-2 rounded-lg text-sm font-bold transition-all ${activeTab === 'registry' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500'}`}
+            className={`px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition-all ${activeTab === 'registry' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500'}`}
           >
             Machine Registry
           </button>
           <button
             onClick={() => setActiveTab('users')}
-            className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-bold transition-all ${activeTab === 'users' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500'}`}
+            className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition-all ${activeTab === 'users' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500'}`}
           >
             <Users className="w-4 h-4" />
             Users
@@ -875,13 +876,13 @@ export default function ManagerView({ onOpenInventory }: { onOpenInventory?: () 
                   <div className="lg:col-span-2 space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Needs ordering</h3>
-                      <a
-                        href="/api/stock/export.csv?status=low"
-                        download
+                      <button
+                        type="button"
+                        onClick={() => void downloadStockCsv({ status: 'low' })}
                         className="text-[11px] font-bold text-blue-600 hover:text-blue-700"
                       >
                         Order list CSV
-                      </a>
+                      </button>
                     </div>
                     {stock.needsOrder.length === 0 ? (
                       <p className="text-sm text-slate-500">Nothing is at or below its reorder level.</p>

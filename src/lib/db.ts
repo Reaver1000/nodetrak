@@ -43,3 +43,8 @@ export async function clearSyncedLogs(ids: number[]) {
   }
   await tx.done;
 }
+
+export async function clearAllLogs() {
+  const db = await initDB();
+  await db.clear(STORE_NAME);
+}

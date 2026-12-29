@@ -1,8 +1,8 @@
 {
   "name": "NodeTrak",
   "short_name": "NodeTrak",
-  "description": "Anonymous process bottleneck reporting",
-  "start_url": "/",
+  "description": "Anonymous process bottleneck reporting and stock counts",
+  "start_url": ".",
   "display": "standalone",
   "background_color": "#f3efe5",
   "theme_color": "#08111f"

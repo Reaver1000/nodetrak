@@ -39,12 +39,15 @@ export default function LoginScreen() {
   // Keep the ref in sync with the rememberMe state (accessible inside GIS callback closure)
   useEffect(() => { rememberMeRef.current = rememberMe; }, [rememberMe]);
 
-  // Mount the Google Identity Services button when CLIENT_ID is present
+  // Mount the Google Identity Services button when CLIENT_ID is present.
+  // The GIS script is loaded on demand so pages that never show the login form
+  // (including the browser-only demo build) make no third-party requests.
   useEffect(() => {
     if (!CLIENT_ID || !googleBtnRef.current) return;
+    let cancelled = false;
 
     const mountButton = () => {
-      if (!window.google?.accounts || !googleBtnRef.current) return;
+      if (cancelled || !window.google?.accounts || !googleBtnRef.current) return;
       window.google.accounts.id.initialize({
         client_id: CLIENT_ID,
         callback: async ({ credential }) => {
@@ -66,14 +69,24 @@ export default function LoginScreen() {
       });
     };
 
-    // GIS script may already be loaded or may still be loading
     if (window.google?.accounts) {
       mountButton();
-    } else {
-      const script = document.querySelector<HTMLScriptElement>('script[src*="accounts.google.com/gsi/client"]');
-      script?.addEventListener('load', mountButton);
-      return () => script?.removeEventListener('load', mountButton);
+      return () => { cancelled = true; };
     }
+
+    const existing = document.querySelector<HTMLScriptElement>('script[src*="accounts.google.com/gsi/client"]');
+    const script = existing ?? document.createElement('script');
+    if (!existing) {
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      script.defer = true;
+      document.head.appendChild(script);
+    }
+    script.addEventListener('load', mountButton);
+    return () => {
+      cancelled = true;
+      script.removeEventListener('load', mountButton);
+    };
   }, [loginWithGoogle]);
 
   const handleDevLogin = async (role: string) => {

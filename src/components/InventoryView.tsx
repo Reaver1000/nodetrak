@@ -4,6 +4,7 @@ import {
   Search, ShieldCheck, Trash2, Upload, X,
 } from 'lucide-react';
 import type { Factory, Area } from '../constants';
+import { downloadStockCsv } from '../lib/stockExport';
 
 interface StockItem {
   id: number;
@@ -782,8 +783,12 @@ export default function InventoryView({ canManage }: { canManage: boolean }) {
       : '';
   const exportAreaId = activeAreaKey ? (activeAreaKey.split('|')[1] || '') : '';
   const exportStatus = ['low', 'out', 'uncounted', 'stale'].includes(statusFilter) ? statusFilter : 'all';
-  const orderCsvUrl = `/api/stock/export.csv?status=low${exportAreaId ? `&areaId=${encodeURIComponent(exportAreaId)}` : ''}`;
-  const viewCsvUrl = `/api/stock/export.csv?status=${exportStatus}${exportAreaId ? `&areaId=${encodeURIComponent(exportAreaId)}` : ''}`;
+  const exportViewCsv = () => {
+    void downloadStockCsv({ status: exportStatus, areaId: exportAreaId || undefined });
+  };
+  const exportOrderCsv = () => {
+    void downloadStockCsv({ status: 'low', areaId: exportAreaId || undefined });
+  };
 
   const summaryCards: { key: StatusFilter; label: string; value: number; hint: string; tone: string }[] = [
     { key: 'all', label: 'Items', value: summary?.items ?? 0, hint: 'in the catalogue', tone: 'text-slate-900' },
@@ -813,20 +818,20 @@ export default function InventoryView({ canManage }: { canManage: boolean }) {
           </span>
           {canManage && (
             <>
-              <a
-                href={orderCsvUrl}
-                download
+              <button
+                type="button"
+                onClick={exportOrderCsv}
                 className="flex items-center gap-1.5 text-xs font-bold text-slate-600 border border-slate-200 bg-white rounded-full px-3 py-1.5 hover:border-blue-600"
               >
                 <Download className="w-3.5 h-3.5" /> Order list CSV
-              </a>
-              <a
-                href={viewCsvUrl}
-                download
+              </button>
+              <button
+                type="button"
+                onClick={exportViewCsv}
                 className="flex items-center gap-1.5 text-xs font-bold text-slate-600 border border-slate-200 bg-white rounded-full px-3 py-1.5 hover:border-blue-600"
               >
                 <Download className="w-3.5 h-3.5" /> Export view CSV
-              </a>
+              </button>
               <button
                 onClick={() => { setImportOpen((v) => !v); setImportError(null); }}
                 className="flex items-center gap-1.5 text-xs font-bold text-slate-600 border border-slate-200 bg-white rounded-full px-3 py-1.5 hover:border-blue-600"

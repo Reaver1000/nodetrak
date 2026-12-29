@@ -8,7 +8,24 @@
 ![React](https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-offline--first-5a0fc8)
 
-NodeTrak is an open-source, offline-first progressive web app for anonymous fault reporting on factory floors. Frontline staff report the small, recurring faults that never reach a maintenance record, in a few taps, with or without a network connection, and without the report ever being tied to them. Managers get a dashboard that ranks bottlenecks and calculates the downtime they cause.
+NodeTrak is an open-source, offline-first progressive web app for anonymous fault reporting on factory floors. Frontline staff report the small, recurring faults that never reach a maintenance record, in a few taps, with or without a network connection, and without the report ever being tied to them. Managers get a dashboard that ranks bottlenecks and calculates the downtime they cause. A stock tab built for small shops applies the same approach to shelf counts and manager walk-rounds.
+
+## Playable demo
+
+Try the live demo at **https://reaver1000.github.io/nodetrak/**.
+
+It runs a fictional corner shop, Corner Store Erfurt, with 250 products across 21 shelves, three walk-rounds and a set of fixture faults. The catalogue is curated smaller than the 10,000 item scale test so there is less to scroll on a phone; the list, import and ordering code is the same. No sign-in is needed. Use the Manager / Staff switch at the top to move between the manager dashboard and the staff reporting and counting flows.
+
+The demo is a static build with no backend. Every `/api` call is answered inside the browser and state is saved in that browser's `localStorage`, so one visitor cannot see or change another visitor's copy. **Reset demo** clears local changes and reloads the seeded shop. The demo build makes no third-party requests.
+
+To build and preview the demo locally:
+
+```bash
+VITE_DEMO_MODE=true VITE_BASE=/ npm run build
+npx vite preview
+```
+
+On Windows PowerShell, set `$env:VITE_DEMO_MODE="true"` and `$env:VITE_BASE="/"` before `npm run build`. The GitHub Pages workflow in `.github/workflows/pages.yml` builds the same app with `VITE_DEMO_MODE=true` and `VITE_BASE=/nodetrak/`.
 
 ## Why NodeTrak
 

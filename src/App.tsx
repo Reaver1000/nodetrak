@@ -5,6 +5,8 @@ import EmployeeView from './components/EmployeeView';
 import ManagerView from './components/ManagerView';
 import InventoryView from './components/InventoryView';
 import SyncStatus from './components/SyncStatus';
+import DemoBar from './components/DemoBar';
+import { IS_DEMO } from './demo/mode';
 import { User, ShieldCheck, LogOut } from 'lucide-react';
 
 type View = 'dashboard' | 'report' | 'inventory';
@@ -33,6 +35,7 @@ function AppContent() {
 
   return (
     <div className="min-h-screen bg-slate-50 font-sans text-slate-900">
+      {IS_DEMO && <DemoBar />}
       <nav className="bg-white border-b border-slate-200 sticky top-0 z-40">
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -77,26 +80,28 @@ function AppContent() {
             </button>
           </div>
 
-          <div className="flex items-center gap-3">
-            {/* Show which role the user is logged in as */}
-            <div className="flex items-center gap-2 text-sm text-slate-500">
-              {user.role === 'manager' ? (
-                <ShieldCheck className="w-4 h-4" />
-              ) : (
-                <User className="w-4 h-4" />
-              )}
-              <span className="hidden md:inline">{user.name}</span>
-              <span className="hidden sm:inline text-xs bg-slate-100 px-2 py-0.5 rounded-full capitalize">{user.role}</span>
+          {!IS_DEMO && (
+            <div className="flex items-center gap-3">
+              {/* Show which role the user is logged in as */}
+              <div className="flex items-center gap-2 text-sm text-slate-500">
+                {user.role === 'manager' ? (
+                  <ShieldCheck className="w-4 h-4" />
+                ) : (
+                  <User className="w-4 h-4" />
+                )}
+                <span className="hidden md:inline">{user.name}</span>
+                <span className="hidden sm:inline text-xs bg-slate-100 px-2 py-0.5 rounded-full capitalize">{user.role}</span>
+              </div>
+              <button
+                onClick={logout}
+                className="flex items-center gap-1 text-xs font-bold text-slate-400 hover:text-slate-600 transition-colors"
+                aria-label="Sign out"
+              >
+                <LogOut className="w-4 h-4" />
+                <span className="hidden sm:inline">Sign out</span>
+              </button>
             </div>
-            <button
-              onClick={logout}
-              className="flex items-center gap-1 text-xs font-bold text-slate-400 hover:text-slate-600 transition-colors"
-              aria-label="Sign out"
-            >
-              <LogOut className="w-4 h-4" />
-              <span className="hidden sm:inline">Sign out</span>
-            </button>
-          </div>
+          )}
         </div>
       </nav>
 
