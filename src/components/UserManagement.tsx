@@ -108,6 +108,7 @@ export default function UserManagement() {
           <select
             value={newRole}
             onChange={e => setNewRole(e.target.value as 'employee' | 'manager')}
+            aria-label="Role for the new user"
             className="px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white"
           >
             <option value="employee">Employee</option>

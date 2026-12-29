@@ -797,12 +797,12 @@ export default function ManagerView({ onOpenInventory }: { onOpenInventory?: () 
                   <div className="rounded-xl border border-amber-100 bg-amber-50/60 p-3">
                     <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700">Low or out</div>
                     <div className="text-2xl font-bold text-amber-700 tabular-nums">{stock.summary.low}</div>
-                    <div className="text-[11px] text-amber-700/70">{stock.summary.out} at zero</div>
+                    <div className="text-[11px] text-amber-800">{stock.summary.out} at zero</div>
                   </div>
                   <div className="rounded-xl border border-green-100 bg-green-50/60 p-3">
                     <div className="text-[10px] font-bold uppercase tracking-wider text-green-700">Counted in {stock.summary.staleHours}h</div>
                     <div className="text-2xl font-bold text-green-700 tabular-nums">{stock.summary.countedRecent}</div>
-                    <div className="text-[11px] text-green-700/70">
+                    <div className="text-[11px] text-green-800">
                       {stock.summary.lastCountAt ? `last at ${shortTime(stock.summary.lastCountAt)}` : 'no counts yet'}
                     </div>
                   </div>

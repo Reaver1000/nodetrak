@@ -900,6 +900,7 @@ export default function InventoryView({ canManage }: { canManage: boolean }) {
                 <input
                   type="file"
                   accept=".csv,text/csv"
+                  aria-label="CSV file"
                   onChange={handleImportFile}
                   className="block w-full text-sm text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-sm file:font-bold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
                 />
@@ -1299,7 +1300,7 @@ export default function InventoryView({ canManage }: { canManage: boolean }) {
               <span>
                 {activeWalk.countedItems} {activeWalk.countedItems === 1 ? 'item' : 'items'} counted in this walk
               </span>
-              <span className="font-medium text-blue-800/70">
+              <span className="font-medium text-blue-800">
                 {activeWalk.totalItems.toLocaleString('en-GB')} items in this area
               </span>
             </div>
@@ -1311,7 +1312,7 @@ export default function InventoryView({ canManage }: { canManage: boolean }) {
                 ></div>
               </div>
             )}
-            <p className="text-xs text-blue-800/70">
+            <p className="text-xs text-blue-800">
               Rows are in shelf order. Put in the quantity and press Enter to save and jump to the next item.
               Use search or hide items already counted to work through the area. Pause and come back later; counts are saved as you go.
             </p>
