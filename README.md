@@ -27,10 +27,11 @@ People stay quiet for a reason: reporting a recurring fault on your own machine 
 - Controls access with Google Sign-In, a local allow-list, role-based access and server-side sessions in HTTP-only cookies.
 - Meets WCAG 2.2 Level AA, checked with automated tooling, keyboard traversal and screen-reader testing.
 - Adapts to the workplace through setup templates. Pick an environment and NodeTrak sets the four hierarchy labels, a seeded example structure and matching issue types.
+- Includes a lightweight **Inventory** tab for spot observations. Anyone can record what they can see lying in an area (an old printer, spare ink, a few rolls of wire), with quantity, the exact spot and notes. Managers can mark items as cleared or delete them.
 
 ## Workplace templates
 
-NodeTrak starts from the dashboard. On a fresh workspace the analytics page points to the template picker in Machine Registry, where eight workplace templates are available:
+NodeTrak starts from the dashboard. On a fresh workspace the analytics page points to the template picker in Machine Registry, where nine workplace templates are available:
 
 | Template | Factory label | Areas | Machines | Parts | Example site |
 |---|---|---|---|---|---|
@@ -42,8 +43,18 @@ NodeTrak starts from the dashboard. On a fresh workspace the analytics page poin
 | Data centre | Data Centre | Hall | Rack | Component | Rechenzentrum Erfurt Nord |
 | Laboratory | Laboratory | Lab | Instrument | Module | Institut fuer Materialpruefung |
 | Construction site | Construction Site | Zone | Plant | Attachment | Baustelle Erfurt Sued |
+| Farm | Farm | Area | Equipment | Part | Oakfield Farm |
 
 Applying a template replaces the current hierarchy and labels. Reports already stored keep the IDs they were written with. Every label and structure can still be edited by hand in Machine Registry after choosing a template.
+
+## Inventory
+
+The **Inventory** tab is a memory aid for forgotten corners, not a stock system. When someone has a few minutes on a walk-round, they pick an area and write down what they can see lying there: a few rolls of barbed wire behind the feed store, an old printer in a storage cupboard, ink cartridges that no longer match anything. Quantity, the exact spot and a short note are optional context.
+
+- Observations are **anonymous** like fault reports: the table has no author, device or session column.
+- The list is grouped by area, with search plus area and status filters.
+- Managers can mark an observation as **cleared away** (or put it back) and delete mistaken entries.
+- It does not sync with any real inventory system and makes no claim to be complete. It exists so that useful things people happen to see do not disappear from memory.
 
 ## Screenshots
 
@@ -57,9 +68,9 @@ The screenshots show the app running against seeded demo data for the fictional 
 |---|---|
 | ![Resolution confirmation screen](docs/screenshots/mark-back-online.png) | ![Application operating offline with status indicator](docs/screenshots/offline.png) |
 
-| Workplace templates | Sign in |
+| Inventory observations | Workplace templates |
 |---|---|
-| ![Workplace template picker in the machine registry](docs/screenshots/templates.png) | ![Sign-in screen with development mode options](docs/screenshots/login.png) |
+| ![Inventory tab with spot observations grouped by area](docs/screenshots/inventory.png) | ![Workplace template picker in the machine registry](docs/screenshots/templates.png) |
 
 ## Quick start
 
@@ -79,12 +90,12 @@ Open Machine Registry after signing in as manager to choose a workplace template
 ## Tests
 
 ```bash
-npm test          # unit and integration (Vitest): 40 tests
+npm test          # unit and integration (Vitest): 44 tests
 npm run test:watch
 npm run test:e2e   # Playwright end-to-end specs
 ```
 
-- **19 unit tests** cover downtime pairing, open-failure detection and the workplace templates.
+- **23 unit tests** cover downtime pairing, open-failure detection, the workplace templates and inventory validation.
 - **21 integration tests** exercise the real authentication middleware and the API against an in-memory SQLite database.
 - **5 Playwright specs** cover the operator flow and an offline-to-online synchronisation cycle.
 

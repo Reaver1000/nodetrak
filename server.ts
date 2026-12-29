@@ -8,6 +8,7 @@ import {
   requireAuth, requireManager, logUserAction, normalizeEmail,
 } from "./src/auth.js";
 import { openFailures } from "./src/lib/pairLogs.js";
+import { cleanInventoryInput, isInventoryStatus } from "./src/lib/inventory.js";
 
 const syncLimiter = rateLimit({
   windowMs: 60 * 1000,
@@ -366,6 +367,67 @@ async function startServer() {
     const machine = db.prepare('SELECT id FROM machines WHERE id = ?').get(machineId);
     if (!machine) return res.status(404).json({ error: 'Machine not found' });
     db.prepare('UPDATE machines SET retired = 0 WHERE id = ?').run(machineId);
+    res.json({ status: 'ok' });
+  });
+
+  // --- Spot inventory endpoints ---
+  //
+  // Inventory is a lightweight observation log: what someone saw lying in an
+  // area, not a stock system. Observations are anonymous like fault reports and
+  // any authenticated user can add or read them. Managers can mark an item as
+  // gone (cleared away) or delete an erroneous entry.
+
+  const inventoryRow = (r: any) => ({
+    id: r.id,
+    factoryId: r.factory_id,
+    areaId: r.area_id,
+    itemName: r.item_name,
+    quantity: r.quantity,
+    locationNote: r.location_note,
+    notes: r.notes,
+    status: r.status,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  });
+
+  app.get("/api/inventory", requireAuth, (_req, res) => {
+    const rows = db.prepare('SELECT * FROM inventory_items ORDER BY created_at DESC, id DESC').all();
+    res.json(rows.map(inventoryRow));
+  });
+
+  app.post("/api/inventory", requireAuth, (req, res) => {
+    const parsed = cleanInventoryInput(req.body);
+    if (!parsed.ok) return res.status(400).json({ error: parsed.error });
+    const v = parsed.value;
+    const area = db.prepare('SELECT id FROM areas WHERE id = ? AND factory_id = ?').get(v.areaId, v.factoryId);
+    if (!area) return res.status(400).json({ error: 'That area does not belong to the selected site.' });
+    const now = Date.now();
+    const info = db.prepare(`
+      INSERT INTO inventory_items
+        (factory_id, area_id, item_name, quantity, location_note, notes, status, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, 'present', ?, ?)
+    `).run(v.factoryId, v.areaId, v.itemName, v.quantity, v.locationNote, v.notes, now, now);
+    const row = db.prepare('SELECT * FROM inventory_items WHERE id = ?').get(info.lastInsertRowid);
+    res.status(201).json(inventoryRow(row));
+  });
+
+  app.patch("/api/inventory/:id", requireManager, (req, res) => {
+    const id = Number(req.params.id);
+    const status = req.body?.status;
+    if (!Number.isInteger(id) || !isInventoryStatus(status)) {
+      return res.status(400).json({ error: 'Invalid status.' });
+    }
+    const info = db.prepare('UPDATE inventory_items SET status = ?, updated_at = ? WHERE id = ?')
+      .run(status, Date.now(), id);
+    if (info.changes === 0) return res.status(404).json({ error: 'Item not found.' });
+    res.json(inventoryRow(db.prepare('SELECT * FROM inventory_items WHERE id = ?').get(id)));
+  });
+
+  app.delete("/api/inventory/:id", requireManager, (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid item.' });
+    const info = db.prepare('DELETE FROM inventory_items WHERE id = ?').run(id);
+    if (info.changes === 0) return res.status(404).json({ error: 'Item not found.' });
     res.json({ status: 'ok' });
   });
 

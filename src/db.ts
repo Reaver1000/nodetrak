@@ -55,6 +55,23 @@ db.exec(`
     description TEXT NOT NULL DEFAULT '',
     timestamp INTEGER NOT NULL
   );
+
+  -- Spot inventory: what someone saw lying in an area. No author, device or
+  -- session column, for the same reason as logs: observations stay anonymous.
+  CREATE TABLE IF NOT EXISTS inventory_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    factory_id TEXT NOT NULL,
+    area_id TEXT NOT NULL,
+    item_name TEXT NOT NULL,
+    quantity TEXT NOT NULL DEFAULT '',
+    location_note TEXT NOT NULL DEFAULT '',
+    notes TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'present',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_inventory_area ON inventory_items (area_id);
+  CREATE INDEX IF NOT EXISTS idx_inventory_created ON inventory_items (created_at);
 `);
 
 // Migration: add retired column to machines if it doesn't exist yet (SQLite 3.37+)

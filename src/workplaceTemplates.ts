@@ -296,6 +296,46 @@ const SPECS: TemplateSpec[] = [
       ] },
     ],
   },
+  {
+    id: 'farm',
+    label: 'Farm',
+    summary: 'Yard, barns, workshop, stores and fields.',
+    siteName: 'Oakfield Farm',
+    terminology: { factory: 'Farm', area: 'Area', machine: 'Equipment', part: 'Part' },
+    issueTypes: issueTypesFor(['Equipment Fault', 'Electrical Issue', 'Control or Sensor Issue']),
+    areas: [
+      { name: 'Farmyard', machines: [
+        { name: 'Main Tractor', parts: ['Front Loader', 'PTO Shaft'] },
+        { name: 'Telehandler', parts: ['Boom Ram', 'Forks'] },
+        { name: 'Water Bowser', parts: ['Pump', 'Hose Reel'] },
+      ] },
+      { name: 'Main Barn', machines: [
+        { name: 'Bale Elevator', parts: ['Drive Chain', 'Belt'] },
+        { name: 'Feed Mixer Wagon', parts: ['Auger', 'Weigh Sensor'] },
+        { name: 'Grain Auger', parts: ['Flighting', 'Drive Belt'] },
+      ] },
+      { name: 'Workshop', machines: [
+        { name: 'Air Compressor', parts: ['Pressure Switch', 'Belt'] },
+        { name: 'Bench Grinder', parts: ['Grinding Wheel', 'Guard'] },
+        { name: 'Pressure Washer', parts: ['Pump', 'Lance'] },
+      ] },
+      { name: 'Fuel & Chemical Store', machines: [
+        { name: 'Diesel Tank', parts: ['Dispenser Pump', 'Level Gauge'] },
+        { name: 'AdBlue Pump', parts: ['Nozzle', 'Hose'] },
+        { name: 'Chemical Cabinet', parts: ['Extractor Fan', 'Drip Tray'] },
+      ] },
+      { name: 'Livestock Shed', machines: [
+        { name: 'Ventilation Fan', parts: ['Motor', 'Belt'] },
+        { name: 'Slurry Pump', parts: ['Impeller', 'Float Switch'] },
+        { name: 'Auto Feeder', parts: ['Auger Motor', 'Control Box'] },
+      ] },
+      { name: 'Fields', machines: [
+        { name: 'Electric Fence Unit', parts: ['Energiser', 'Earth Stake'] },
+        { name: 'Water Trough Pump', parts: ['Float Valve', 'Solar Panel'] },
+        { name: 'Irrigation Reel', parts: ['Turbine', 'Sprinkler Cart'] },
+      ] },
+    ],
+  },
 ];
 
 export const WORKPLACE_TEMPLATES: WorkplaceTemplate[] = SPECS.map(makeTemplate);

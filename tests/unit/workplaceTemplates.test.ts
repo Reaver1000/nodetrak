@@ -2,10 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { WORKPLACE_TEMPLATES } from '../../src/workplaceTemplates';
 
 describe('workplace templates', () => {
-  it('defines eight distinct environments', () => {
-    expect(WORKPLACE_TEMPLATES).toHaveLength(8);
+  it('defines nine distinct environments', () => {
+    expect(WORKPLACE_TEMPLATES).toHaveLength(9);
     const ids = WORKPLACE_TEMPLATES.map((t) => t.id);
-    expect(new Set(ids).size).toBe(8);
+    expect(new Set(ids).size).toBe(9);
+    expect(ids).toContain('farm');
   });
 
   it('every template sets four labels, issue types and a seeded hierarchy', () => {
