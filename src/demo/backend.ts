@@ -15,7 +15,7 @@ import {
 import { DEMO_SEED } from './seed';
 import { DEMO_STATE_KEY } from './reset';
 
-const DEMO_STATE_VERSION = 1;
+const DEMO_STATE_VERSION = 2;
 const STALE_HOURS = 24;
 const MANAGER_EMAIL = 'manager@cornerstore.demo';
 const STAFF_EMAIL = 'staff@cornerstore.demo';

@@ -178,7 +178,7 @@ const SPECS: TemplateSpec[] = [
     id: 'office',
     label: 'Office',
     summary: 'Floors, meeting rooms and the comms room.',
-    siteName: 'Kontorhaus Erfurt',
+    siteName: 'Kontorhaus',
     terminology: { factory: 'Office', area: 'Floor', machine: 'Station', part: 'Networking' },
     issueTypes: issueTypesFor(['Equipment Fault', 'Power Issue', 'Software or Network Issue']),
     areas: [
@@ -226,7 +226,7 @@ const SPECS: TemplateSpec[] = [
     id: 'datacentre',
     label: 'Data centre',
     summary: 'Racks, power and cooling across two halls.',
-    siteName: 'Rechenzentrum Erfurt Nord',
+    siteName: 'Rechenzentrum Nord',
     terminology: { factory: 'Data Centre', area: 'Hall', machine: 'Rack', part: 'Component' },
     issueTypes: issueTypesFor(['Hardware Fault', 'Power or Cooling Issue', 'Software or Network Issue']),
     areas: [
@@ -275,7 +275,7 @@ const SPECS: TemplateSpec[] = [
     id: 'construction',
     label: 'Construction site',
     summary: 'Groundworks, structure and site services.',
-    siteName: 'Baustelle Erfurt Sued',
+    siteName: 'Baustelle Sued',
     terminology: { factory: 'Construction Site', area: 'Zone', machine: 'Plant', part: 'Attachment' },
     issueTypes: issueTypesFor(['Plant Fault', 'Electrical Issue', 'Control or Sensor Issue']),
     areas: [
@@ -340,7 +340,7 @@ const SPECS: TemplateSpec[] = [
     id: 'retail',
     label: 'Small shop',
     summary: 'Shop floor sections, shelving and the backroom.',
-    siteName: 'Corner Store Erfurt',
+    siteName: 'Corner Store',
     terminology: { factory: 'Shop', area: 'Section', machine: 'Shelf', part: 'Bin' },
     issueTypes: issueTypesFor(['Fixture Fault', 'Electrical Issue', 'Till or Scanner Issue']),
     areas: [

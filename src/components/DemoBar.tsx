@@ -24,13 +24,13 @@ export default function DemoBar() {
   const idleClass = 'text-[#f3efe5]/80 hover:text-white';
 
   return (
-    <div className="bg-[#08111f] text-[#f3efe5]">
+    <div className="bg-[#08111f] text-[#f3efe5]" data-demo-bar>
       <div className="max-w-6xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs">
         <div className="flex items-center gap-2 min-w-0">
           <Store className="w-4 h-4 text-[#ff6a1a] flex-shrink-0" aria-hidden="true" />
           <span className="font-bold uppercase tracking-wider text-[#ff6a1a]">Playable demo</span>
           <span className="text-[#f3efe5]/75 hidden sm:inline">
-            Corner Store Erfurt · changes are saved in this browser only
+            Corner Store · changes are saved in this browser only
           </span>
           <span className="text-[#f3efe5]/75 sm:hidden">Saved in this browser</span>
         </div>

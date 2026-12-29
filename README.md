@@ -14,7 +14,7 @@ NodeTrak is an open-source, offline-first progressive web app for anonymous faul
 
 Try the live demo at **https://reaver1000.github.io/nodetrak/**.
 
-It runs a fictional corner shop, Corner Store Erfurt, with 250 products across 21 shelves, three walk-rounds and a set of fixture faults. The catalogue is curated smaller than the 10,000 item scale test so there is less to scroll on a phone; the list, import and ordering code is the same. No sign-in is needed. Use the Manager / Staff switch at the top to move between the manager dashboard and the staff reporting and counting flows.
+It runs a fictional corner shop, Corner Store, with 250 products across 21 shelves, three walk-rounds and a set of fixture faults. The catalogue is curated smaller than the 10,000 item scale test so there is less to scroll on a phone; the list, import and ordering code is the same. No sign-in is needed. Use the Manager / Staff switch at the top to move between the manager dashboard and the staff reporting and counting flows.
 
 The demo is a static build with no backend. Every `/api` call is answered inside the browser and state is saved in that browser's `localStorage`, so one visitor cannot see or change another visitor's copy. **Reset demo** clears local changes and reloads the seeded shop. The demo build makes no third-party requests.
 
@@ -55,13 +55,13 @@ NodeTrak starts from the dashboard. On a fresh workspace the analytics page poin
 | Manufacturing workshop | Factory | Area | Machine | Part | Meridian Precision Works |
 | Fulfilment warehouse | Warehouse | Zone | Equipment | Component | Northgate Fulfilment Centre |
 | Hospital ward | Hospital | Ward | Device | Accessory | St. Marien Klinikum |
-| Office | Office | Floor | Station | Networking | Kontorhaus Erfurt |
+| Office | Office | Floor | Station | Networking | Kontorhaus |
 | Commercial kitchen | Kitchen | Section | Appliance | Component | Kantine am Anger |
-| Data centre | Data Centre | Hall | Rack | Component | Rechenzentrum Erfurt Nord |
+| Data centre | Data Centre | Hall | Rack | Component | Rechenzentrum Nord |
 | Laboratory | Laboratory | Lab | Instrument | Module | Institut fuer Materialpruefung |
-| Construction site | Construction Site | Zone | Plant | Attachment | Baustelle Erfurt Sued |
+| Construction site | Construction Site | Zone | Plant | Attachment | Baustelle Sued |
 | Farm | Farm | Area | Equipment | Part | Oakfield Farm |
-| Small shop | Shop | Section | Shelf | Bin | Corner Store Erfurt |
+| Small shop | Shop | Section | Shelf | Bin | Corner Store |
 
 Applying a template replaces the current hierarchy and labels. Reports already stored keep the IDs they were written with. Every label and structure can still be edited by hand in Machine Registry after choosing a template.
 
@@ -79,7 +79,7 @@ The **Inventory** tab is a stock list built from what staff physically see on th
 
 ## Screenshots
 
-The screenshots show the app running against seeded demo data for the fictional Corner Store Erfurt shop, including a 10,000 item stock catalogue and a walk-round in progress.
+The screenshots show the app running against seeded demo data for the fictional Corner Store shop, with 250 products, a walk-round in progress and fixture faults.
 
 | Manager dashboard | Report a fault |
 |---|---|
@@ -91,7 +91,7 @@ The screenshots show the app running against seeded demo data for the fictional 
 
 | Stock counts and walk-rounds | Workplace templates |
 |---|---|
-| ![Stock tab with a 10,000 item catalogue, walk-round requests and inline counts in shelf order](docs/screenshots/inventory.png) | ![Workplace template picker in the machine registry with ten environments including Small shop](docs/screenshots/templates.png) |
+| ![Stock tab with a 250 product shop catalogue, walk-round requests and inline counts in shelf order](docs/screenshots/inventory.png) | ![Workplace template picker in the machine registry with ten environments including Small shop](docs/screenshots/templates.png) |
 
 ## Quick start
 
