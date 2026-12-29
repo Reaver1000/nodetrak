@@ -149,7 +149,7 @@ const SPECS: TemplateSpec[] = [
     id: 'hospital',
     label: 'Hospital ward',
     summary: 'Clinical devices on wards, imaging and labs.',
-    siteName: 'St. Marien Klinikum',
+    siteName: 'Klinikum am Wald',
     terminology: { factory: 'Hospital', area: 'Ward', machine: 'Device', part: 'Accessory' },
     issueTypes: issueTypesFor(['Device Fault', 'Power Issue', 'Software Issue']),
     areas: [
@@ -178,7 +178,7 @@ const SPECS: TemplateSpec[] = [
     id: 'office',
     label: 'Office',
     summary: 'Floors, meeting rooms and the comms room.',
-    siteName: 'Kontorhaus',
+    siteName: 'Kontor Nord',
     terminology: { factory: 'Office', area: 'Floor', machine: 'Station', part: 'Networking' },
     issueTypes: issueTypesFor(['Equipment Fault', 'Power Issue', 'Software or Network Issue']),
     areas: [
@@ -202,7 +202,7 @@ const SPECS: TemplateSpec[] = [
     id: 'kitchen',
     label: 'Commercial kitchen',
     summary: 'Prep, hot line and wash areas.',
-    siteName: 'Kantine am Anger',
+    siteName: 'Kantine im Hof',
     terminology: { factory: 'Kitchen', area: 'Section', machine: 'Appliance', part: 'Component' },
     issueTypes: issueTypesFor(['Appliance Fault', 'Electrical Issue', 'Control Panel Issue']),
     areas: [
@@ -250,7 +250,7 @@ const SPECS: TemplateSpec[] = [
     id: 'lab',
     label: 'Laboratory',
     summary: 'Sample preparation, analysis and cold storage.',
-    siteName: 'Institut fuer Materialpruefung',
+    siteName: 'Werkstofflabor Sued',
     terminology: { factory: 'Laboratory', area: 'Lab', machine: 'Instrument', part: 'Module' },
     issueTypes: issueTypesFor(['Instrument Fault', 'Power Issue', 'Software or Calibration Issue']),
     areas: [

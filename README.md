@@ -54,11 +54,11 @@ NodeTrak starts from the dashboard. On a fresh workspace the analytics page poin
 |---|---|---|---|---|---|
 | Manufacturing workshop | Factory | Area | Machine | Part | Meridian Precision Works |
 | Fulfilment warehouse | Warehouse | Zone | Equipment | Component | Northgate Fulfilment Centre |
-| Hospital ward | Hospital | Ward | Device | Accessory | St. Marien Klinikum |
-| Office | Office | Floor | Station | Networking | Kontorhaus |
-| Commercial kitchen | Kitchen | Section | Appliance | Component | Kantine am Anger |
+| Hospital ward | Hospital | Ward | Device | Accessory | Klinikum am Wald |
+| Office | Office | Floor | Station | Networking | Kontor Nord |
+| Commercial kitchen | Kitchen | Section | Appliance | Component | Kantine im Hof |
 | Data centre | Data Centre | Hall | Rack | Component | Rechenzentrum Nord |
-| Laboratory | Laboratory | Lab | Instrument | Module | Institut fuer Materialpruefung |
+| Laboratory | Laboratory | Lab | Instrument | Module | Werkstofflabor Sued |
 | Construction site | Construction Site | Zone | Plant | Attachment | Baustelle Sued |
 | Farm | Farm | Area | Equipment | Part | Oakfield Farm |
 | Small shop | Shop | Section | Shelf | Bin | Corner Store |
